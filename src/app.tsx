@@ -1,6 +1,6 @@
 import {
   CalendarDays, Camera, ChevronRight, CircleHelp, ClipboardList,
-  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck,
+  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sprout,
 } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
@@ -14,6 +14,7 @@ import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
 import { WorkoutOverview } from './features/workout/workout-overview'
+import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
 import hero from './assets/studio-hero.png'
 import signInArt from './assets/sign-in-studio.png'
@@ -23,6 +24,7 @@ const pages = [
   { path: '/', label: 'ภาพรวม', icon: House },
   { path: '/studio', label: 'ห้องฝึก', icon: Dumbbell },
   { path: '/history', label: 'ประวัติ', icon: CalendarDays },
+  { path: '/garden', label: 'สวน', icon: Sprout },
 ]
 
 const prepSteps = [
@@ -88,6 +90,7 @@ function Workspace({ pathname, user }: { pathname: string; user: NonNullable<Ret
   const catalog = useExercises()
   const profileState = useProfile(user.id)
   const tips = useQuickTips(user.id, pathname)
+  const gardenCheckIn = useGardenCheckIn()
   const displayName = profileState.profile?.display_name?.trim()
   const toggleLabel = sidebarCollapsed ? 'ขยายแถบด้านข้าง' : 'ย่อแถบด้านข้าง'
 
@@ -110,8 +113,7 @@ function Workspace({ pathname, user }: { pathname: string; user: NonNullable<Ret
       </Button>
       <nav aria-label="เมนูหลัก">
         {pages.map(({ path, label, icon: Icon }) => <NavLink key={path} to={path} end={path === '/'}
-          aria-label={label} title={sidebarCollapsed ? label : undefined}
-          className={path === '/studio' ? 'studio-nav-link' : undefined}>
+          aria-label={label} title={sidebarCollapsed ? label : undefined}>
           <span className="nav-icon"><Icon size={19} strokeWidth={1.8} aria-hidden="true" /></span><span className="nav-label">{label}</span>
         </NavLink>)}
       </nav>
@@ -128,17 +130,21 @@ function Workspace({ pathname, user }: { pathname: string; user: NonNullable<Ret
       </header>
       <main key={pathname} className={pathname.replace(/\/$/, '') === '/studio'
         ? 'main-content route-enter studio-content' : 'main-content route-enter'}>
-        <Routes>
+        {(gardenCheckIn.checkedIn || pathname === '/') && <Routes>
           <Route path="/" element={<Dashboard catalog={catalog} userId={user.id} onShowTips={tips.open} />} />
           <Route path="/studio" element={<Studio catalog={catalog} />} />
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
+          <Route path="/garden" element={<GardenPage onGardenChange={gardenCheckIn.setGarden} />} />
           <Route path="/profile" element={<Account user={user} profileState={profileState} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+        </Routes>}
       </main>
+      {pathname === '/' && gardenCheckIn.checkedIn &&
+        <OfficeGardenShortcut garden={gardenCheckIn.garden} message={gardenCheckIn.message} />}
     </div>
-    {tips.visible && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
+    {gardenCheckIn.dialog}
+    {tips.visible && gardenCheckIn.checkedIn && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
   </div>
 }
 
@@ -199,6 +205,16 @@ function Dashboard({ catalog, userId, onShowTips }: {
         </div>}
       </section>
     </div>
+  </>
+}
+
+function GardenPage({ onGardenChange }: { onGardenChange: (garden: Garden) => void }) {
+  return <>
+    <div className="page-heading">
+      <h1>ดูแลต้นไม้</h1>
+      <p>เช็กอินรับปุ๋ยและใช้น้ำจากการฝึกเพื่อให้ต้นไม้เติบโต</p>
+    </div>
+    <OfficeGarden onGardenChange={onGardenChange} />
   </>
 }
 

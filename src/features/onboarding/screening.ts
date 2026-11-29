@@ -33,7 +33,7 @@ export const dailyImpacts = [
 ] as const
 
 export const maxOccupationLength = 120
-type ScreeningAnswers = {
+export type ScreeningAnswers = {
   occupation: string
   habits: string[]
   pain_areas: string[]

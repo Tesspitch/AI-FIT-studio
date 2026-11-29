@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Button } from './button'
 
 type ConfirmDialogProps = {
@@ -7,15 +7,20 @@ type ConfirmDialogProps = {
   confirmLabel: string
   pendingLabel: string
   pending: boolean
+  cancelLabel?: string
+  role?: 'dialog' | 'alertdialog'
   error?: string
-  onCancel: () => void
+  onCancel?: () => void
   onConfirm: () => void
+  children?: ReactNode
 }
 
 export function ConfirmDialog({ title, description, confirmLabel, pendingLabel, pending, error,
-  onCancel, onConfirm }: ConfirmDialogProps) {
+  cancelLabel = 'ยกเลิก', role = 'alertdialog',
+  onCancel, onConfirm, children }: ConfirmDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null)
   const cancelRef = useRef<HTMLButtonElement>(null)
+  const titleRef = useRef<HTMLHeadingElement>(null)
   const id = useId()
 
   useLayoutEffect(() => {
@@ -23,7 +28,8 @@ export function ConfirmDialog({ title, description, confirmLabel, pendingLabel, 
     if (!dialog) return
     const previousFocus = document.activeElement
     dialog.showModal()
-    cancelRef.current?.focus({ preventScroll: true })
+    const initialFocus = cancelRef.current ?? titleRef.current
+    initialFocus?.focus({ preventScroll: true })
     return () => {
       dialog.close()
       if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
@@ -32,17 +38,18 @@ export function ConfirmDialog({ title, description, confirmLabel, pendingLabel, 
     }
   }, [])
 
-  return <dialog ref={dialogRef} className="confirm-dialog" role="alertdialog"
+  return <dialog ref={dialogRef} className="confirm-dialog" role={role}
     aria-labelledby={`${id}-title`} aria-describedby={`${id}-description`}
     onCancel={(event) => {
       event.preventDefault()
-      if (!pending) onCancel()
+      if (!pending) onCancel?.()
     }}>
-    <h2 id={`${id}-title`}>{title}</h2>
+    <h2 id={`${id}-title`} ref={titleRef} tabIndex={-1}>{title}</h2>
     <p id={`${id}-description`}>{description}</p>
+    {children}
     {error && <p className="notice notice-error" role="alert">{error}</p>}
     <div className="confirm-dialog-actions">
-      <Button ref={cancelRef} variant="outline" disabled={pending} onClick={onCancel}>ยกเลิก</Button>
+      {onCancel && <Button ref={cancelRef} variant="outline" disabled={pending} onClick={onCancel}>{cancelLabel}</Button>}
       <Button disabled={pending} aria-busy={pending} onClick={onConfirm}>{pending ? pendingLabel : confirmLabel}</Button>
     </div>
   </dialog>

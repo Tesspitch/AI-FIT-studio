@@ -101,6 +101,87 @@ h1, h2, h3, p { margin: 0; }
 .dashboard-grid { display: grid; grid-template-columns: 1.12fr 1fr; gap: 17px; margin-top: 18px; }
 .panel { min-width: 0; border-radius: 20px; border: 1px solid #ece6f4; background: #fff; box-shadow: 0 3px 10px #3e286405; }
 .panel h2 { font-size: 1.12rem; line-height: 1.4; letter-spacing: -.027em; font-weight: 800; }
+.office-garden { display: grid; gap: 16px; }
+.garden-shortcut { position: fixed; z-index: 22; right: max(16px, env(safe-area-inset-right, 0px)); bottom: max(16px, env(safe-area-inset-bottom, 0px)); width: 76px; height: 84px; border-radius: 16px; }
+.garden-shortcut .garden-plant { position: absolute; left: 50%; bottom: 0; margin: 0; pointer-events: none; transform: translateX(-50%) scale(.53); transform-origin: bottom center; transition: transform .18s ease; }
+.garden-shortcut:is(:hover, :focus-visible) .garden-plant { transform: translate(-50%, -3px) scale(.57); }
+.garden-check-in-progress { display: grid; gap: 7px; width: 100%; padding: 10px 12px; border-radius: 12px; background: #f4eefb; color: #482083; font-size: .85rem; }
+.garden-check-in-progress progress { width: 100%; height: 8px; accent-color: #6746c1; }
+.garden-check-in-totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
+.confirm-dialog .garden-check-in-progress { margin-top: 14px; }
+.garden-scene { display: grid; justify-items: center; gap: 4px; padding: clamp(16px, 3vw, 24px); background: radial-gradient(ellipse at 50% 63%, #f8ffed 0%, #e6f5e7 62%, #dfefe8 100%); color: #205744; }
+.garden-heading, .garden-balances dt { display: flex; align-items: center; gap: 8px; }
+.garden-plant { position: relative; width: 150px; height: 162px; margin: 12px auto 4px; }
+.garden-pot { position: absolute; bottom: 8px; left: 38px; width: 74px; height: 42px; border-radius: 10px 10px 23px 23px; background: linear-gradient(110deg, #ae8bd1, #8964b5); box-shadow: 0 6px 0 #a88abd25; }
+.garden-pot::before { content: ""; position: absolute; inset: 0 0 auto; height: 12px; border: 3px solid #bea0e1; border-radius: 9px; background: #6c5276; }
+.garden-shoot { position: absolute; bottom: 47px; left: 72px; width: 6px; height: 74px; border-radius: 6px; background: #38875b; transform: scale(var(--plant-scale)); transform-origin: bottom center; transition: transform .45s ease; animation: garden-sway 3.6s ease-in-out infinite; }
+@keyframes garden-sway {
+  0%, 100% { rotate: 0deg; }
+  25% { rotate: -6deg; }
+  75% { rotate: 6deg; }
+}
+.garden-leaf { position: absolute; bottom: 29px; width: 42px; height: 23px; background: linear-gradient(145deg, #8ac978, #3d9b6a); }
+.garden-leaf-left { right: 2px; border-radius: 3px 80% 4px 80%; transform: rotate(16deg); }
+.garden-leaf-right { left: 2px; bottom: 45px; border-radius: 80% 3px 80% 4px; transform: rotate(-14deg); }
+.garden-leaf-top { right: 2px; bottom: 59px; width: 32px; height: 17px; border-radius: 3px 80% 4px 80%; transform: rotate(18deg); }
+.garden-flower { position: absolute; top: -10px; left: -5px; width: 16px; height: 16px; border: 4px solid #ecd2fb; border-radius: 50%; background: #efb364; box-shadow: 0 -8px #cda2f0, 8px 0 #cda2f0, 0 8px #cda2f0, -8px 0 #cda2f0; }
+.garden-care-effect { position: absolute; inset: 0; pointer-events: none; }
+.garden-care-effect i { position: absolute; left: 50%; bottom: 32px; width: 7px; height: 7px; opacity: 0; background: #dbac55; border-radius: 50%; animation: garden-fertilizer-burst .72s ease-out both; }
+.garden-care-effect i:first-child { margin-left: -21px; animation-delay: 85ms; }
+.garden-care-effect i:last-child { margin-left: 19px; animation-delay: 150ms; }
+.garden-care-effect[data-resource="water"] i { bottom: 40px; border-radius: 65% 35% 65% 65%; background: #4b96d0; animation-name: garden-water-drop; }
+@keyframes garden-fertilizer-burst {
+  15% { opacity: 1; }
+  to { transform: translateY(-37px) scale(.35); opacity: 0; }
+}
+@keyframes garden-water-drop {
+  from { transform: translateY(-40px) rotate(-40deg); opacity: 0; }
+  22% { opacity: 1; }
+  to { transform: translateY(2px) rotate(-40deg) scale(.5); opacity: 0; }
+}
+.garden-growth { width: min(100%, 340px); }
+.garden-growth > div { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.garden-growth span, .garden-care p, .garden-controls > p { font-size: .82rem; }
+.garden-growth-needs { margin-top: 6px; font-size: .78rem; text-align: center; }
+.garden-growth progress { display: block; width: 100%; height: 10px; margin-top: 8px; border: 0; border-radius: 10px; overflow: hidden; appearance: none; background: #ccdfd2; }
+.garden-growth progress::-webkit-progress-bar { background: #ccdfd2; }
+.garden-growth progress::-webkit-progress-value { background: #428964; }
+.garden-growth progress::-moz-progress-bar { background: #428964; }
+.garden-controls { display: grid; justify-items: start; align-content: center; gap: 12px; min-width: 0; padding: 20px; }
+.garden-balances { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; margin: 0; }
+.garden-balances > div { padding: 8px 12px; border-radius: 12px; color: #295e4b; background: #eaf6ee; }
+.garden-balances > div:last-child { color: #395380; background: #edf2ff; }
+.garden-balances dt { font-size: .82rem; }
+.garden-balances dd { margin: 2px 0 0; font-size: 1.15rem; font-weight: 800; overflow-wrap: anywhere; }
+.garden-balances small, .garden-cycle span { font-size: .73rem; }
+.garden-controls h3 { font-size: .92rem; font-weight: 800; }
+.garden-cycle { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; width: 100%; }
+.garden-cycle li { display: grid; justify-items: center; padding: 6px 0; border: 1px solid transparent; border-radius: 8px; background: #f4f0f9; color: #574773; }
+.garden-cycle strong { display: flex; align-items: center; gap: 2px; font-size: .83rem; }
+.garden-cycle li[data-claimed] { background: #e5f3e8; color: #286348; }
+.garden-cycle li[aria-current] { border-color: #a889d8; background: #eee3ff; }
+.garden-care { display: grid; gap: 10px; width: 100%; border-top: 1px solid #eee7f5; padding-top: 12px; }
+.garden-care p { color: var(--muted-foreground); }
+.garden-care-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
+.garden-care-option { display: grid; grid-row: span 4; grid-template-rows: subgrid; justify-items: start; align-items: start; min-width: 0; padding: 12px; border: 1px solid #eee7f5; border-radius: 12px; }
+.garden-care-option :is(label, strong) { font-size: .88rem; font-weight: 750; }
+.garden-amount { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; max-width: 100%; }
+.garden-amount input { width: 90px; max-width: 100%; min-height: 40px; padding: 4px 8px; border: 1px solid #ded1ed; border-radius: 8px; }
+@media (max-width: 580px) {
+  .garden-care-option { padding: 8px; }
+  .garden-care-option :is(label, strong) { font-size: .82rem; }
+  .garden-care-option .button { gap: 4px; padding-inline: 5px; font-size: .78rem; }
+  .garden-care-option > .button { width: 100%; }
+  .garden-care-option .button svg { flex: none; width: 15px; height: 15px; }
+  .garden-amount input { width: 48px; padding-inline: 5px; }
+}
+.garden-feedback { color: #286348; font-weight: 650; }
+.garden-error { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: #963a5b; }
+@media (max-width: 360px) { .garden-controls, .garden-scene { padding: 14px; } .garden-cycle span { font-size: .65rem; } }
+@media (prefers-reduced-motion: reduce) {
+  .garden-shoot, .garden-shortcut .garden-plant, .garden-care-effect[data-resource] i { animation: none; transition: none; }
+  .garden-shortcut:is(:hover, :focus-visible) .garden-plant { transform: translateX(-50%) scale(.53); }
+}
 .prep-panel, .catalog-panel, .workout-overview { padding: 18px 20px; }
 .prep-panel ul, .exercise-list { list-style: none; padding: 0; margin: 10px 0 0; }
 .prep-panel li { display: flex; align-items: center; gap: 12px; padding: 9px 0; }
@@ -319,8 +400,14 @@ h1, h2, h3, p { margin: 0; }
 .account-form { display: grid; gap: 11px; margin: 4px 0 7px; }
 .account-form label { display: grid; gap: 4px; font-size: .9rem; font-weight: 670; }
 input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px; background: #fcfaff; padding: 5px 9px; }
-.profile-layout { width: min(100%, 650px); }
+.profile-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr)); align-items: start; gap: 16px; width: min(100%, 1120px); }
+.profile-layout { min-width: 0; }
 .profile-panel { gap: 20px; padding: clamp(18px, 3vw, 30px); }
+.profile-screening-heading, .profile-screening-retry { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.profile-values.profile-screening-values { margin-top: 0; }
+.profile-screening-tags { display: flex; flex-wrap: wrap; gap: 5px; margin: 5px 0 0; padding: 0; list-style: none; }
+.profile-screening-tags li { padding: 3px 8px; border-radius: 8px; background: #f3ecfb; color: #543786; font-size: .8rem; }
+@media (max-width: 420px) { .profile-values.profile-screening-values { grid-template-columns: 1fr; } }
 .profile-identity { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .profile-identity > div:last-child { min-width: 0; overflow-wrap: anywhere; }
 .account-avatar {
@@ -543,26 +630,21 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
   .sidebar nav {
     position: fixed; inset: auto 0 0; z-index: 20;
     min-height: var(--mobile-nav-height);
-    grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; align-items: center;
+    grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; align-items: center;
     padding: 8px max(12px, env(safe-area-inset-right, 0px))
       calc(8px + env(safe-area-inset-bottom, 0px)) max(12px, env(safe-area-inset-left, 0px));
     background: #fcfaff; border-top: 1px solid var(--border);
     box-shadow: 0 -5px 20px #39265d0c;
   }
-  .sidebar nav a { justify-content: center; flex-direction: column; gap: 3px; padding: 6px 4px; font-size: .8rem; }
-  .sidebar nav .studio-nav-link { margin-top: -20px; padding-block: 0; color: #5936a4; font-weight: 800; }
-  .sidebar nav .studio-nav-link:is(:hover, .active) { background: transparent; }
-  .sidebar nav .studio-nav-link .nav-icon {
-    width: 50px; height: 50px; border-radius: 50%; color: #fff; background: #6746c1;
-    box-shadow: 0 0 0 4px #fcfaff, 0 5px 13px #4e28763d;
-  }
-  .sidebar nav .studio-nav-link:is(:hover, .active) .nav-icon { background: #52319e; }
-  .sidebar nav .studio-nav-link .nav-icon svg { width: 23px; height: 23px; }
+  .sidebar nav a { min-height: 56px; justify-content: center; flex-direction: column; gap: 2px; padding: 4px; font-size: .8rem; line-height: 1.4; }
+  .sidebar nav .nav-icon { width: 30px; height: 28px; }
+  .sidebar nav a.active { color: #482083; background: #dfcdf8; }
   .sidebar-sign-out, .topbar-label, .sidebar .sidebar-toggle { display: none; }
   .profile-account-actions { display: grid; justify-items: end; }
   .topbar { min-height: 0; border: 0; position: fixed; z-index: 35; right: 14px; top: 13px; padding: 0; background: transparent; }
   .topbar-profile { max-width: min(218px, calc(100vw - 184px)); }
   .main-content { padding-top: 20px; padding-bottom: calc(24px + var(--mobile-nav-height)); }
+  .garden-shortcut { bottom: calc(var(--mobile-nav-height) + 10px); }
 }
 @media (max-width: 680px) {
   .auth-page { padding: 16px 15px 28px; }
