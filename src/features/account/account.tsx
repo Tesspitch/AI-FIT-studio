@@ -73,9 +73,9 @@ export function useAccount() {
 export function Account({ user, profileState }: { user: User; profileState: ReturnType<typeof useProfile> }) {
   return <>
     <div className="page-heading"><h1>โปรไฟล์</h1><p>จัดการบัญชีและข้อมูลส่วนตัวของคุณ</p></div>
-    <div className="profile-overview">
-      <Profile key={user.id} user={user} profileState={profileState} />
-      <ProfileScreening key={user.id} userId={user.id} />
+    <div className="profile-overview" key={user.id}>
+      <Profile user={user} profileState={profileState} />
+      <ProfileScreening userId={user.id} />
     </div>
   </>
 }
