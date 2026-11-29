@@ -1,4 +1,4 @@
-import { Camera, Check, ChevronDown, Clapperboard, Focus, RotateCcw, ShieldCheck, SkipForward, Volume2 } from 'lucide-react'
+import { Camera, Check, ChevronDown, Clapperboard, Focus, RotateCcw, ShieldCheck, Volume2 } from 'lucide-react'
 import { useCallback, useEffect, useReducer, useRef, useState, type Ref } from 'react'
 import type { PoseLandmarkerResult } from '@mediapipe/tasks-vision'
 import { Link, useNavigate } from 'react-router-dom'
@@ -13,7 +13,7 @@ import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
 import {
-  createManeevejTracker, maneevejExercises, measureManeevej, updateManeevej, type ManeevejExercise,
+  createManeevejTracker, maneevejExercises, maneevejTrackingStatus, measureManeevej, updateManeevej, type ManeevejExercise,
 } from './maneevej'
 import {
   formatRoutineTime, getRestSeconds, getRoundScore, getRoundSeconds, initialSession, roundsPerExercise,
@@ -21,6 +21,7 @@ import {
 } from './maneevej-session'
 import { ReferencePreview } from './reference-preview'
 import { measureRoundQuality, roundQualityTip } from './maneevej-scoring'
+import { createManeevejFilter } from './maneevej-filter'
 import { useCamera } from './use-camera'
 
 const demoClips: Record<ManeevejExercise['id'], string> = {
@@ -40,7 +41,7 @@ export function ManeevejRoutine() {
   const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
   const clipRef = useRef<HTMLVideoElement>(null)
-  const { roundIndex, testOnly } = session
+  const { roundIndex } = session
   const exerciseIndex = Math.floor(roundIndex / roundsPerExercise)
   const round = roundIndex % roundsPerExercise + 1
   const exercise = maneevejExercises[exerciseIndex]
@@ -109,14 +110,14 @@ export function ManeevejRoutine() {
     </div>
     <ol className="routine-progress" aria-label="ลำดับท่าในชุด">
       {maneevejExercises.map(({ id, name }, index) => <li key={id} aria-current={index === exerciseIndex ? 'step' : undefined}
-        data-complete={(!testOnly && index < exerciseIndex) || undefined}>
-        <span aria-hidden="true">{!testOnly && index < exerciseIndex ? <Check size={14} /> : index + 1}</span>{name}
+        data-complete={(index < exerciseIndex) || undefined}>
+        <span aria-hidden="true">{index < exerciseIndex ? <Check size={14} /> : index + 1}</span>{name}
       </li>)}
     </ol>
     {(active || done) && <div className="routine-heading">
-      <p>{done ? (testOnly ? 'โหมดทดสอบ' : `ครบทั้ง 5 ท่า · ${totalRounds} รอบ`)
+      <p>{done ? `ครบทั้ง 5 ท่า · ${totalRounds} รอบ`
         : `รอบที่ ${round} / ${roundsPerExercise}`}</p>
-      <h2 ref={title} tabIndex={-1}>{done ? (testOnly ? 'จบการทดสอบ' : 'จบชุดบริหารมณีเวช') : exercise.name}</h2>
+      <h2 ref={title} tabIndex={-1}>{done ? 'จบชุดบริหารมณีเวช' : exercise.name}</h2>
     </div>}
     {preparing ? <section className="panel routine-preparation" aria-labelledby="routine-ready-title">
       <div className="routine-preparation-heading">
@@ -135,19 +136,14 @@ export function ManeevejRoutine() {
       <Button onClick={startRoutine}><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>
     </section> : resting && session.restUntil !== null
       ? <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
-        round={round} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
-        onSkip={import.meta.env.DEV ? () => dispatch({ type: 'skip-rest', roundIndex }) : undefined} />
+        round={round} nextExercise={exercise.name} titleRef={title} onEnd={finishRest} />
       : active ? <div className="studio-grid routine-grid">
       <RoutineReference key={`clip-${roundIndex}`} exercise={exercise} src={clip} videoRef={clipRef}
         onDuration={registerClipDuration} onEnableSound={blockedSoundRound === roundIndex ? enableClipSound : undefined} />
       <RoutineCamera key={roundIndex} exercise={exercise} round={round}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
-        onFinishEarly={import.meta.env.DEV && round < roundsPerExercise
-          ? (result) => dispatch({ type: 'finish', roundIndex, finishedAt: Date.now(), result, early: true }) : undefined}
-        onSkipExercise={import.meta.env.DEV
-          ? (result) => dispatch({ type: 'skip-exercise', roundIndex, result }) : undefined}
         lastExercise={lastExercise} />
-    </div> : run && <RoutineSummary run={run} rounds={session.rounds} testOnly={testOnly}
+    </div> : run && <RoutineSummary run={run} rounds={session.rounds}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="หากออกตอนนี้ คุณจะต้องเริ่มชุดใหม่" confirmLabel="ออกจากชุดฝึก" pendingLabel="กำลังออก"
@@ -155,20 +151,19 @@ export function ManeevejRoutine() {
   </>
 }
 
-function RoutineSummary({ run, rounds, testOnly, onRestart }: {
+function RoutineSummary({ run, rounds, onRestart }: {
   run: Pick<ManeevejWorkout, 'id' | 'startedAt'>
   rounds: RecordedRound[]
-  testOnly: boolean
   onRestart: () => void
 }) {
   const [workout] = useState(() => ({ ...run, endedAt: Math.max(run.startedAt, Date.now()), rounds }))
-  const [status, setStatus] = useState<'saving' | 'saved' | 'error' | 'test'>(testOnly ? 'test' : 'saving')
+  const [status, setStatus] = useState<'saving' | 'saved' | 'error'>('saving')
   const attempted = useRef(false)
   const pending = useRef(false)
   const summary = summarizeManeevej(rounds)
 
   const persist = useCallback(async () => {
-    if (testOnly || pending.current) return
+    if (pending.current) return
     pending.current = true
     setStatus('saving')
     try {
@@ -179,25 +174,24 @@ function RoutineSummary({ run, rounds, testOnly, onRestart }: {
     } finally {
       pending.current = false
     }
-  }, [testOnly, workout])
+  }, [workout])
 
   useEffect(() => {
-    if (testOnly || attempted.current) return
+    if (attempted.current) return
     attempted.current = true
     void persist()
-  }, [persist, testOnly])
+  }, [persist])
 
   return <section className="panel routine-summary" aria-labelledby="routine-result-title">
-    <h3 id="routine-result-title">{testOnly ? 'สรุปคะแนนทดสอบ' : 'สรุปชุดฝึก'}</h3>
+    <h3 id="routine-result-title">สรุปชุดฝึก</h3>
     <dl className="history-summary-metrics">
       <div><dt>คะแนนคุณภาพท่าเฉลี่ย</dt><dd>{summary.score === null ? '—' : `${summary.score}%`}</dd></div>
       <div><dt>เวลาฝึกจริง</dt><dd>{formatRoutineTime(summary.durationMs)}</dd></div>
     </dl>
     <p>คิดจากลำดับท่า 50% · มุมและช่วงเคลื่อนไหว 35% · การควบคุม 15%</p>
     {status === 'saving' && <p role="status">กำลังบันทึกลงประวัติ</p>}
-    {status === 'test' && <p>ชุดทดสอบไม่ถูกบันทึกลงประวัติ</p>}
     {status === 'error' && <p className="notice notice-error" role="alert">บันทึกลงประวัติไม่สำเร็จ คุณยังดูผลรายท่าและลองบันทึกอีกครั้งได้</p>}
-    <details className="studio-demo-instructions" open={testOnly || undefined}>
+    <details className="studio-demo-instructions">
       <summary>ดูคะแนนรายท่า <ChevronDown size={17} aria-hidden="true" /></summary>
       <ul>{summary.exercises.map(({ id, name, score, durationMs, rounds: exerciseRounds }, index) => {
         return <li key={id}>
@@ -211,13 +205,13 @@ function RoutineSummary({ run, rounds, testOnly, onRestart }: {
             </small>)}
             {id === 'backstroke' && <small>กล้องตรวจพบ · ซ้าย {exerciseRounds.reduce((count, round) => count + round.left, 0)}
               {' · '}ขวา {exerciseRounds.reduce((count, round) => count + round.right, 0)}</small>}</span>
-          <strong>{exerciseRounds.length === 0 ? 'ยังไม่ได้ทดสอบ' : score === null ? 'ประเมินไม่ได้' : `${score}%`}</strong>
+          <strong>{score === null ? 'ประเมินไม่ได้' : `${score}%`}</strong>
         </li>
       })}</ul>
     </details>
     <div className="routine-actions">
       <Button variant="outline" disabled={status === 'saving'} onClick={onRestart}>
-        <RotateCcw size={17} aria-hidden="true" />{testOnly ? 'เริ่มทดสอบใหม่' : 'ฝึกชุดนี้อีกครั้ง'}
+        <RotateCcw size={17} aria-hidden="true" />ฝึกชุดนี้อีกครั้ง
       </Button>
       {status === 'saved' && <Button asChild><Link to={`/history?session=${workout.id}`}>ดูรายละเอียดในประวัติ</Link></Button>}
       {status === 'error' && <Button onClick={() => void persist()}>ลองบันทึกอีกครั้ง</Button>}
@@ -274,14 +268,13 @@ function useCountdown(deadline: number | null, onEnd: () => void) {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-function RoutineRest({ restUntil, restSeconds, round, nextExercise, titleRef, onEnd, onSkip }: {
+function RoutineRest({ restUntil, restSeconds, round, nextExercise, titleRef, onEnd }: {
   restUntil: number
   restSeconds: number
   round: number
   nextExercise: string
   titleRef: Ref<HTMLHeadingElement>
   onEnd: () => void
-  onSkip?: () => void
 }) {
   const remaining = useCountdown(restUntil, onEnd) ?? 0
   return <section className="panel routine-rest-countdown" aria-labelledby="routine-rest-title">
@@ -294,20 +287,15 @@ function RoutineRest({ restUntil, restSeconds, round, nextExercise, titleRef, on
     <p className="routine-rest-next"><strong>ถัดไป {nextExercise} · รอบ {round}/{roundsPerExercise}</strong>
       <span>เริ่มอัตโนมัติเมื่อหมดเวลาพัก</span>
     </p>
-    {import.meta.env.DEV && onSkip && <Button variant="outline" onClick={onSkip}>
-      <SkipForward size={16} aria-hidden="true" />ข้ามพัก (Dev)
-    </Button>}
   </section>
 }
 
-function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, onFinishEarly, onSkipExercise, lastExercise }: {
+function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, lastExercise }: {
   exercise: ManeevejExercise
   round: number
   clipDuration: number | null | undefined
   onBegin: () => void
   onFinish: (result: RoundResult) => void
-  onFinishEarly?: (result: RoundResult) => void
-  onSkipExercise?: (result?: RoundResult) => void
   lastExercise: boolean
 }) {
   const tracker = useRef(createManeevejTracker())
@@ -316,50 +304,26 @@ function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, onFin
   const [clipTimedOut, setClipTimedOut] = useState(false)
   const started = useRef(false)
   const finished = useRef(false)
-  const visibleMs = useRef(0)
-  const getResult = useCallback((early: boolean): RoundResult | undefined => {
-    if (!roundClock) return
-    const { left, right, bestPhases, stage } = tracker.current
-    const elapsedMs = early
-      ? Math.max(1, Math.min(roundClock.durationMs, Date.now() - (roundClock.deadline - roundClock.durationMs)))
-      : roundClock.durationMs
-    const quality = measureRoundQuality(exercise, bestPhases, stage > 0)
-    const score = getRoundScore(quality, visibleMs.current, elapsedMs)
-    return { left, right, score, elapsedMs, quality: score === null ? null : quality }
-  }, [exercise, roundClock])
+  const [filterPose] = useState(createManeevejFilter)
   const finish = useCallback(() => {
-    if (finished.current) return
-    const result = getResult(false)
-    if (!result) return
+    if (finished.current || !roundClock) return
+    const { left, right, bestPhases, stage, visibleMs } = tracker.current
+    const elapsedMs = roundClock.durationMs
+    const quality = measureRoundQuality(exercise, bestPhases, stage > 0)
+    const score = getRoundScore(quality, visibleMs, elapsedMs)
     finished.current = true
-    onFinish(result)
-  }, [getResult, onFinish])
-
-  function finishEarly() {
-    if (finished.current || !onFinishEarly) return
-    const result = getResult(true)
-    if (!result) return
-    finished.current = true
-    onFinishEarly(result)
-  }
-
-  function skipExercise() {
-    if (finished.current || !onSkipExercise) return
-    finished.current = true
-    onSkipExercise(getResult(true))
-  }
+    onFinish({ left, right, score, elapsedMs, quality: score === null ? null : quality })
+  }, [exercise, onFinish, roundClock])
 
   const camera = useCamera(useCallback((result: PoseLandmarkerResult | null, timestamp: number) => {
     if (finished.current || !started.current || tracker.current.reps > 0) return
     const state = tracker.current
-    const { stage, tracking, timestamp: previousTimestamp } = state
+    const { stage } = state
+    const previousStatus = maneevejTrackingStatus(state)
     const pose = result ? measureManeevej(result.landmarks[0] ?? [], result.worldLandmarks[0] ?? []) : null
-    updateManeevej(exercise.id, state, pose, timestamp)
-    if (tracking && state.tracking && previousTimestamp !== null && timestamp - previousTimestamp <= 250) {
-      visibleMs.current += timestamp - previousTimestamp
-    }
-    if (stage !== state.stage || tracking !== state.tracking || state.reps > 0) setSnapshot({ ...state })
-  }, [exercise.id]))
+    updateManeevej(exercise.id, state, filterPose(pose, timestamp), timestamp)
+    if (stage !== state.stage || previousStatus !== maneevejTrackingStatus(state) || state.reps > 0) setSnapshot({ ...state })
+  }, [exercise.id, filterPose]))
   const startCamera = camera.start
   const live = camera.status === 'live'
   const preview = live || camera.status === 'loading'
@@ -384,6 +348,7 @@ function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, onFin
   }, [camera.status, clipDuration, live, onBegin, waitingForClip])
 
   const remaining = useCountdown(roundClock?.deadline ?? null, finish)
+  const trackingStatus = maneevejTrackingStatus(snapshot)
   const endingSoon = remaining !== null && remaining > 0 && remaining <= 3
   const endsSet = lastExercise && round === roundsPerExercise
 
@@ -392,7 +357,10 @@ function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, onFin
     : !live ? 'กำลังเตรียมกล้อง'
     : !roundClock ? 'กำลังเตรียมคลิป'
     : snapshot.reps > 0 ? 'ตรวจจับการเคลื่อนไหวครบรอบแล้ว'
-    : snapshot.tracking ? exercise.steps[snapshot.stage] : 'จัดกล้องให้เห็นไหล่ สะโพก ศอก และข้อมือ'
+    : trackingStatus === 'tracking' ? exercise.steps[snapshot.stage]
+    : trackingStatus === 'recovering' ? 'กำลังจับท่าต่อ'
+    : exercise.id === 'backstroke' ? 'หันด้านข้างให้เห็นไหล่ สะโพก ศอก และข้อมือฝั่งที่ฝึก'
+    : 'จัดกล้องให้เห็นไหล่ สะโพก ศอก และข้อมือทั้งสองข้าง'
 
   return <>
     <section className="panel camera-panel studio-camera-panel" aria-labelledby="routine-camera-title">
@@ -400,14 +368,6 @@ function RoutineCamera({ exercise, round, clipDuration, onBegin, onFinish, onFin
         <h3 id="routine-camera-title">ภาพจากกล้อง</h3>
         <span className={live ? 'camera-badge camera-badge-live' : 'camera-badge'}><span />{live ? 'เปิดอยู่' : camera.enabled ? 'กำลังเปิด' : 'ปิดอยู่'}</span>
       </div>
-      {import.meta.env.DEV && onSkipExercise && <div className="routine-dev-actions">
-        {onFinishEarly && <Button variant="outline" disabled={!roundClock} onClick={finishEarly}>
-          จบรอบนี้ (Dev)
-        </Button>}
-        <Button variant="outline" onClick={skipExercise}><SkipForward size={16} aria-hidden="true" />
-          {lastExercise ? 'ดูผลคะแนนทดสอบ (Dev)' : 'เก็บคะแนนและไปท่าถัดไป (Dev)'}
-        </Button>
-      </div>}
       <div className={preview ? 'studio-media-frame camera-frame camera-frame-live' : 'studio-media-frame camera-frame'}>
         <video ref={camera.videoRef} playsInline muted autoPlay hidden={!preview} aria-label="ภาพจากกล้อง" />
         <canvas ref={camera.canvasRef} hidden={!preview} aria-hidden="true" />

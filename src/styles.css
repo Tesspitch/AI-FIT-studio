@@ -243,7 +243,6 @@ h1, h2, h3, p { margin: 0; }
 .routine-heading { display: grid; gap: 1px; margin-bottom: 12px; }
 .routine-heading p { color: #6845aa; font-size: .84rem; font-weight: 750; }
 .routine-heading h2 { font-size: clamp(1.25rem, 2.8vw, 1.65rem); }
-.routine-dev-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .routine-preparation { width: min(100%, 620px); padding: clamp(16px, 3vw, 28px); }
 .routine-preparation-heading { display: flex; align-items: flex-start; gap: 12px; }
 .routine-preparation-heading .tile { flex: none; }

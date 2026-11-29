@@ -38,17 +38,14 @@ type Session = {
   roundIndex: number
   rounds: RecordedRound[]
   restUntil: number | null
-  testOnly: boolean
 }
 type Action =
   | { type: 'start'; roundIndex: number }
   | { type: 'rest-ended'; roundIndex: number; now: number }
-  | { type: 'finish'; roundIndex: number; finishedAt: number; result: RoundResult; early?: boolean }
-  | { type: 'skip-exercise'; roundIndex: number; result?: RoundResult }
-  | { type: 'skip-rest'; roundIndex: number }
+  | { type: 'finish'; roundIndex: number; finishedAt: number; result: RoundResult }
   | { type: 'restart' }
 
-export const initialSession: Session = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null, testOnly: false }
+export const initialSession: Session = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null }
 
 export function getRestSeconds(completedRounds: number) {
   if (completedRounds <= 0 || completedRounds >= totalRounds) return 0
@@ -70,26 +67,16 @@ export function routineReducer(state: Session, action: Action): Session {
       ? { ...state, phase: 'active', restUntil: null }
       : state
   }
-  if (action.type === 'skip-rest') {
-    return state.phase === 'rest' ? { ...state, phase: 'active', restUntil: null, testOnly: true } : state
-  }
-  if (action.type === 'skip-exercise') {
-    if (state.phase !== 'active') return state
-    const roundIndex = (Math.floor(state.roundIndex / roundsPerExercise) + 1) * roundsPerExercise
-    const rounds = action.result ? [...state.rounds, { ...action.result, roundIndex: state.roundIndex }] : state.rounds
-    return { ...state, rounds, roundIndex, phase: roundIndex === totalRounds ? 'done' : 'active', testOnly: true }
-  }
   if (state.phase !== 'active') return state
   const roundIndex = state.roundIndex + 1
   const rounds = [...state.rounds, { ...action.result, roundIndex: state.roundIndex }]
-  const restSeconds = action.early ? 0 : getRestSeconds(roundIndex)
+  const restSeconds = getRestSeconds(roundIndex)
   return {
     ...state,
     phase: roundIndex === totalRounds ? 'done' : restSeconds > 0 ? 'rest' : 'active',
     roundIndex,
     rounds,
     restUntil: restSeconds ? action.finishedAt + restSeconds * 1000 : null,
-    testOnly: state.testOnly || Boolean(action.early),
   }
 }
 
