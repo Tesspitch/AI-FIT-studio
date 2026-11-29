@@ -109,6 +109,7 @@ h1, h2, h3, p { margin: 0; }
 .garden-check-in-progress progress { width: 100%; height: 8px; accent-color: #6746c1; }
 .garden-check-in-totals { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; }
 .confirm-dialog .garden-check-in-progress { margin-top: 14px; }
+.confirm-dialog .garden-cycle { margin-top: 8px; }
 .garden-scene { display: grid; justify-items: center; gap: 4px; padding: clamp(16px, 3vw, 24px); background: radial-gradient(ellipse at 50% 63%, #f8ffed 0%, #e6f5e7 62%, #dfefe8 100%); color: #205744; }
 .garden-heading, .garden-balances dt { display: flex; align-items: center; gap: 8px; }
 .garden-plant { position: relative; width: 150px; height: 162px; margin: 12px auto 4px; }
@@ -159,9 +160,17 @@ h1, h2, h3, p { margin: 0; }
 .garden-cycle li { display: grid; justify-items: center; padding: 6px 0; border: 1px solid transparent; border-radius: 8px; background: #f4f0f9; color: #574773; }
 .garden-cycle strong { display: flex; align-items: center; gap: 2px; font-size: .83rem; }
 .garden-cycle li[data-claimed] { background: #e5f3e8; color: #286348; }
-.garden-cycle li[aria-current] { border-color: #a889d8; background: #eee3ff; }
+.garden-cycle li[data-missed] { background: #f5f2f7; color: var(--muted-foreground); }
+.garden-cycle li[aria-current] { border-color: #a889d8; }
+.garden-cycle li[aria-current]:not([data-claimed]) { background: #eee3ff; }
 .garden-care { display: grid; gap: 10px; width: 100%; border-top: 1px solid #eee7f5; padding-top: 12px; }
 .garden-care p { color: var(--muted-foreground); }
+.garden-share { display: grid; gap: 8px; width: 100%; padding-top: 12px; border-top: 1px solid #eee7f5; }
+.garden-share p { color: var(--muted-foreground); font-size: .82rem; }
+.garden-share-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.garden-share-instagram { display: grid; justify-items: start; gap: 6px; }
+.garden-share-instagram p svg { display: inline-block; margin-inline-end: 5px; vertical-align: middle; }
+.garden-share-instagram input { width: min(100%, 420px); }
 .garden-care-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px; }
 .garden-care-option { display: grid; grid-row: span 4; grid-template-rows: subgrid; justify-items: start; align-items: start; min-width: 0; padding: 12px; border: 1px solid #eee7f5; border-radius: 12px; }
 .garden-care-option :is(label, strong) { font-size: .88rem; font-weight: 750; }

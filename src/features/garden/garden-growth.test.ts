@@ -7,10 +7,12 @@ describe('garden balance', () => {
     expect(fertilizerRewards.reduce((sum, reward) => sum + reward, 0)).toBe(7 * 25)
   })
 
-  it('shows the earned and remaining fertilizer across the whole check-in cycle', () => {
-    expect(getCheckInProgress(0)).toEqual({ days: 0, totalDays: 7, received: 0, remaining: 175 })
-    expect(getCheckInProgress(2)).toEqual({ days: 2, totalDays: 7, received: 25, remaining: 150 })
-    expect(getCheckInProgress(7)).toEqual({ days: 7, totalDays: 7, received: 175, remaining: 0 })
+  it('counts only claimed weekdays and excludes missed rewards from the remaining balance', () => {
+    expect(getCheckInProgress(1, [])).toEqual({ days: 0, totalDays: 7, received: 0, remaining: 175 })
+    const claims = [{ day: 1, reward: 10 }, { day: 3, reward: 20 }, { day: 5, reward: 30 }, { day: 7, reward: 40 }]
+    expect(getCheckInProgress(7, claims)).toEqual({ days: 4, totalDays: 7, received: 100, remaining: 0 })
+    expect(getCheckInProgress(7, claims.slice(0, 3))).toEqual({ days: 3, totalDays: 7, received: 60, remaining: 40 })
+    expect(getCheckInProgress(3, [{ day: 2, reward: 10 }])).toEqual({ days: 1, totalDays: 7, received: 10, remaining: 150 })
   })
 
   it('starts a fresh growth bar at each level and keeps growing past the first stages', () => {

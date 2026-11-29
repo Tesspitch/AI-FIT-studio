@@ -4,7 +4,8 @@ import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { supabase } from '../../lib/supabase'
-import { fertilizerRewards, getCheckInProgress, getPlantGrowth, workoutWaterReward } from './garden-growth'
+import { checkInWeekdays, fertilizerRewards, getCheckInProgress, getPlantGrowth, workoutWaterReward, type WeeklyClaim } from './garden-growth'
+import { ShareOfficeReset } from './share-office-reset'
 
 export type Garden = {
   fertilizer: number
@@ -12,7 +13,8 @@ export type Garden = {
   care_count: number
   applied_fertilizer?: number
   applied_water?: number
-  cycle_day: number
+  week_day: number
+  weekly_claims: WeeklyClaim[]
   checked_in_today: boolean
   today: string
 }
@@ -32,7 +34,10 @@ async function gardenRequest(action: Action, garden: Garden | null, amount = 0, 
       })
       : supabase.rpc('office_garden_state')
   const response = await (signal ? request.abortSignal(signal) : request)
-  if (response.error || !response.data) throw new Error('Garden request failed')
+  if (response.error || !Array.isArray(response.data?.weekly_claims)
+    || !Number.isInteger(response.data.week_day) || response.data.week_day < 1 || response.data.week_day > 7) {
+    throw new Error('Garden request failed')
+  }
   return response.data as Garden
 }
 
@@ -59,8 +64,8 @@ function GardenPlant({ level, effect }: { level: number; effect?: CareEffect | n
   </div>
 }
 
-function GardenCheckInProgress({ days }: { days: number }) {
-  const { totalDays, received, remaining } = getCheckInProgress(days)
+function GardenCheckInProgress({ garden }: { garden: Garden }) {
+  const { days, totalDays, received, remaining } = getCheckInProgress(garden.week_day, garden.weekly_claims)
   return <div className="garden-check-in-progress">
     <strong>เช็กอินแล้ว {days}/{totalDays} วัน</strong>
     <progress aria-label="ความคืบหน้าการเช็กอิน" value={days} max={totalDays} />
@@ -69,6 +74,23 @@ function GardenCheckInProgress({ days }: { days: number }) {
       <span>เหลือ <strong>{remaining} แต้ม</strong></span>
     </div>
   </div>
+}
+
+function GardenCheckInCalendar({ garden }: { garden: Garden }) {
+  return <ol className="garden-cycle" aria-label="รางวัลเช็กอินวันจันทร์ถึงวันอาทิตย์">
+    {checkInWeekdays.map(([name, short], index) => {
+      const day = index + 1
+      const claim = garden.weekly_claims.find((entry) => entry.day === day)
+      const missed = !claim && day < garden.week_day
+      const reward = claim?.reward ?? fertilizerRewards[index]
+      return <li key={name} data-claimed={Boolean(claim) || undefined} data-missed={missed || undefined}
+        aria-current={day === garden.week_day ? 'date' : undefined}
+        aria-label={`วัน${name} ${reward} แต้ม${claim ? ' รับแล้ว' : missed ? ' พลาดแล้ว' : ''}`}>
+        <span>{short}</span>
+        <strong>{claim && <Check size={12} aria-hidden="true" />}{missed ? '—' : reward}</strong>
+      </li>
+    })}
+  </ol>
 }
 
 export function useGardenCheckIn() {
@@ -121,16 +143,19 @@ export function useGardenCheckIn() {
   }
 
   const checkedIn = garden?.checked_in_today === true
-  const reward = fertilizerRewards[(garden?.cycle_day ?? 0) % fertilizerRewards.length]
+  const reward = fertilizerRewards[(garden?.week_day ?? 1) - 1]
   const dialog = !checkedIn && <ConfirmDialog role="dialog" title="เช็กอินรับปุ๋ยวันนี้"
-    description={garden ? `วันที่ ${garden.cycle_day + 1} จาก ${fertilizerRewards.length} · รับปุ๋ย ${reward} แต้มเพื่อเข้าใช้งาน`
+    description={garden ? `วัน${checkInWeekdays[garden.week_day - 1][0]} · วันที่ ${garden.week_day}/7 · รับปุ๋ย ${reward} แต้ม`
       : 'ระบบตรวจสอบการรับปุ๋ยประจำวันก่อนเข้าใช้งาน'}
     confirmLabel={garden ? `เช็กอินรับ +${reward} แต้ม` : 'ลองอีกครั้ง'}
     pendingLabel={garden === undefined ? 'กำลังตรวจสอบ' : 'กำลังเช็กอิน'}
     pending={pending || garden === undefined}
     error={garden === null ? 'ตรวจสอบการเช็กอินไม่สำเร็จ กรุณาลองอีกครั้ง' : error}
     onConfirm={() => void checkIn()}>
-    {garden && <GardenCheckInProgress days={garden.cycle_day} />}
+    {garden && <>
+      <GardenCheckInProgress garden={garden} />
+      <GardenCheckInCalendar garden={garden} />
+    </>}
   </ConfirmDialog>
   return { garden, setGarden, message, dialog, checkedIn }
 }
@@ -205,7 +230,7 @@ export function OfficeGarden({ onGardenChange }: { onGardenChange: (garden: Gard
   }, [run, today])
 
   const growth = gardenGrowth(garden)
-  const nextReward = fertilizerRewards[(garden?.cycle_day ?? 0) % fertilizerRewards.length]
+  const nextReward = fertilizerRewards[(garden?.week_day ?? 1) - 1]
   const fertilizerValue = fertilizerInput ?? (garden?.fertilizer ? String(garden.fertilizer) : '')
   const fertilizerAmount = Number(fertilizerValue)
   const canApplyFertilizer = garden && Number.isInteger(fertilizerAmount) && fertilizerAmount > 0 && fertilizerAmount <= garden.fertilizer
@@ -236,18 +261,9 @@ export function OfficeGarden({ onGardenChange }: { onGardenChange: (garden: Gard
           <div><dt><Leaf size={16} aria-hidden="true" />ปุ๋ย</dt><dd>{garden.fertilizer} <small>แต้ม</small></dd></div>
           <div><dt><Droplets size={16} aria-hidden="true" />น้ำ</dt><dd>{garden.water} <small>แต้ม</small></dd></div>
         </dl>
-        <h3>เช็กอิน 7 วัน</h3>
-        <GardenCheckInProgress days={garden.cycle_day} />
-        <ol className="garden-cycle" aria-label="รางวัลเช็กอินรายวัน">
-          {fertilizerRewards.map((reward, index) => {
-            const claimed = index < garden.cycle_day
-            return <li key={reward} data-claimed={claimed || undefined}
-              aria-current={!garden.checked_in_today && index === garden.cycle_day ? 'step' : undefined}>
-              <span>วันที่ {index + 1}</span>
-              <strong>{claimed && <Check size={12} aria-label="รับแล้ว" />}{reward}</strong>
-            </li>
-          })}
-        </ol>
+        <h3>เช็กอินวันจันทร์–อาทิตย์</h3>
+        <GardenCheckInProgress garden={garden} />
+        <GardenCheckInCalendar garden={garden} />
         <Button variant="outline" disabled={garden.checked_in_today || pending !== null}
           onClick={() => void run('check-in', garden)}>
           {garden.checked_in_today ? 'เช็กอินวันนี้แล้ว' : `เช็กอินรับปุ๋ย +${nextReward}`}
@@ -285,6 +301,7 @@ export function OfficeGarden({ onGardenChange }: { onGardenChange: (garden: Gard
           </div>
         </div>
         {feedback && <p className="garden-feedback" role="status">{feedback}</p>}
+        <ShareOfficeReset />
       </>}
     </section>
   </section>

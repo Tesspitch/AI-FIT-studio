@@ -8,6 +8,7 @@ import { Button } from './components/ui/button'
 import { BackButton } from './components/ui/back-button'
 import { useExercises } from './features/exercises/use-exercises'
 import { Account, AccountAvatar, History, SignIn, SignOutButton, useAccount, useProfile } from './features/account/account'
+import { useOfficeReferral } from './features/account/office-referral'
 import { QuickTips, useQuickTips } from './features/onboarding/quick-tips'
 import { ScreeningGate } from './features/onboarding/screening-gate'
 import { Studio } from './features/pose/studio'
@@ -36,9 +37,10 @@ const prepSteps = [
 export function App() {
   const { pathname, search, hash } = useLocation()
   const { user, loading } = useAccount()
-  if (loading) return <SignInPage loading />
+  const { inviteToken, invitePending } = useOfficeReferral(search, user ?? null)
+  if (loading || invitePending) return <SignInPage loading />
   if (!user) {
-    if (pathname === '/') return <SignInPage loading={false} />
+    if (pathname === '/') return <SignInPage loading={false} inviteToken={inviteToken} />
     if (pathname.replace(/\/$/, '') === '/profile') {
       return <Navigate to={{ pathname: '/', search, hash }} replace />
     }
@@ -56,8 +58,9 @@ function Brand() {
   </Link>
 }
 
-function SignInPage({ loading }: { loading: boolean }) {
-  const [register, setRegister] = useState(false)
+function SignInPage({ loading, inviteToken }: { loading: boolean; inviteToken?: string | null }) {
+  const [mode, setMode] = useState<boolean | null>(null)
+  const register = mode ?? Boolean(inviteToken)
   return <div className="auth-page" data-mode={register ? 'register' : 'sign-in'}>
     <header className="auth-header"><Brand /></header>
     <main className="auth-layout">
@@ -71,7 +74,7 @@ function SignInPage({ loading }: { loading: boolean }) {
       </section>
       {loading ? <section className="auth-card panel" aria-busy="true">
         <h1>เข้าสู่ระบบ</h1><p className="auth-caption" role="status">กำลังตรวจสอบบัญชี</p>
-      </section> : supabase ? <SignIn register={register} onModeChange={setRegister} /> : <section className="auth-card panel">
+      </section> : supabase ? <SignIn register={register} onModeChange={setMode} inviteToken={inviteToken} /> : <section className="auth-card panel">
         <h1>เข้าสู่ระบบ</h1><p className="auth-caption" role="status">ระบบบัญชียังไม่พร้อม กรุณาลองใหม่ภายหลัง</p>
       </section>}
     </main>
