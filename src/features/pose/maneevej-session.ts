@@ -1,8 +1,21 @@
 import { maneevejExercises } from './maneevej'
 import { qualityScore, type RoundQuality } from './maneevej-scoring'
 
-export const roundsPerExercise = 2
-export const totalRounds = maneevejExercises.length * roundsPerExercise
+export const setsPerRoutine = 2
+export const totalRounds = maneevejExercises.length * setsPerRoutine
+export const routineRestSeconds = 10
+
+export function getRoutineStep(roundIndex: number) {
+  return {
+    exerciseIndex: roundIndex % maneevejExercises.length,
+    setNumber: Math.floor(roundIndex / maneevejExercises.length) + 1,
+  }
+}
+
+export function groupRoundsForStorage<T>(rounds: readonly T[]) {
+  return maneevejExercises.flatMap((_, exerciseIndex) =>
+    rounds.filter((_, roundIndex) => getRoutineStep(roundIndex).exerciseIndex === exerciseIndex))
+}
 
 export const maneevejScoringVersion = 'maneevej-quality-v2'
 export type RoundResult = { left: number; right: number; score: number | null; elapsedMs: number; quality?: RoundQuality | null }
@@ -21,7 +34,7 @@ function averageScore(values: (number | null)[]) {
 export function summarizeManeevej(rounds: (RoundResult & { roundIndex?: number })[]) {
   const recorded = rounds.map((round, index) => ({ ...round, roundIndex: round.roundIndex ?? index }))
   const exercises = maneevejExercises.map(({ id, name }, index) => {
-    const results = recorded.filter(({ roundIndex }) => Math.floor(roundIndex / roundsPerExercise) === index)
+    const results = recorded.filter(({ roundIndex }) => getRoutineStep(roundIndex).exerciseIndex === index)
     return {
       id, name, rounds: results, score: averageScore(results.map(({ score }) => score)),
       durationMs: results.reduce((sum, round) => sum + round.elapsedMs, 0),
@@ -49,7 +62,7 @@ export const initialSession: Session = { phase: 'ready', roundIndex: 0, rounds: 
 
 export function getRestSeconds(completedRounds: number) {
   if (completedRounds <= 0 || completedRounds >= totalRounds) return 0
-  return completedRounds % roundsPerExercise === 0 ? 30 : 15
+  return routineRestSeconds
 }
 
 export function getRoundSeconds(clipSeconds: number | null) {

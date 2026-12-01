@@ -1,18 +1,19 @@
 import { describe, expect, it } from 'vitest'
-import { getRestSeconds, getRoundScore, getRoundSeconds, initialSession, routineReducer, summarizeManeevej, type RoundResult } from './maneevej-session'
+import { getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, groupRoundsForStorage, initialSession, routineReducer, summarizeManeevej, type RoundResult } from './maneevej-session'
 
 const result: RoundResult = { left: 0, right: 0, score: 100, elapsedMs: 4500 }
 
 describe('Maneevej set', () => {
-  it('completes two rounds of each exercise with the appropriate rest', () => {
+  it('completes exercises 1–5 in each set and rests 10 seconds between steps', () => {
     let state = routineReducer(initialSession, { type: 'start', roundIndex: 0 })
     for (let index = 0; index < 10; index++) {
       expect(state.rounds.length).toBe(index)
       expect(state.phase).toBe('active')
+      expect(getRoutineStep(state.roundIndex)).toEqual({ exerciseIndex: index % 5, setNumber: index < 5 ? 1 : 2 })
       const finishedAt = 1000 * (index + 1)
       state = routineReducer(state, { type: 'finish', roundIndex: index, finishedAt, result })
       const rest = getRestSeconds(index + 1)
-      expect(rest).toBe(index === 9 ? 0 : index % 2 ? 30 : 15)
+      expect(rest).toBe(index === 9 ? 0 : 10)
       expect(state.restUntil).toBe(rest ? finishedAt + rest * 1000 : null)
       expect(state.phase).toBe(index === 9 ? 'done' : 'rest')
       if (state.restUntil !== null) {
@@ -24,6 +25,10 @@ describe('Maneevej set', () => {
     }
     expect(state.rounds.reduce((elapsed, round) => elapsed + round.elapsedMs, 0)).toBe(45000)
     expect(routineReducer(state, { type: 'restart' })).toEqual(initialSession)
+  })
+
+  it('keeps both sets of each exercise adjacent for the existing save RPC', () => {
+    expect(groupRoundsForStorage([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).toEqual([1, 6, 2, 7, 3, 8, 4, 9, 5, 10])
   })
 
   it('ignores repeated completion and events from a previous round', () => {
@@ -49,7 +54,7 @@ describe('Maneevej set', () => {
     const partial = { sequence: 50, motion: 80, control: 60, nextStep: 3 }
     expect(getRoundScore(partial, 500, 1000)).toBe(62)
     expect(getRoundScore(partial, 499, 1000)).toBeNull()
-    const scores = [100, null, 0, 0, 0, 100, null, null, 0, 0] as const
+    const scores = [100, 0, 0, null, 0, null, 0, 100, null, 0] as const
     const summary = summarizeManeevej(scores.map((score) => ({ ...result, score })))
     expect(summary.exercises.map((exercise) => exercise.score)).toEqual([100, 0, 50, null, 0])
     expect(summary.score).toBe(37.5)
