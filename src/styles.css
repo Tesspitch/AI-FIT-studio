@@ -204,6 +204,31 @@ h1, h2, h3, p { margin: 0; }
 .empty-illustration { display: inline-grid; place-items: center; width: 62px; height: 57px; margin-bottom: 8px; color: #785bb2; background: #f0e9ff; border-radius: 24px 20px 26px 20px; }
 .catalog-empty .button { margin-top: 11px; min-height: 34px; padding: 5px 12px; font-size: .82rem; }
 .workout-overview { margin-top: 17px; }
+.office-guide { margin-top: 16px; }
+.office-guide-summary {
+  display: flex; align-items: center; gap: 12px; min-height: 66px; padding: 12px clamp(12px, 2vw, 20px);
+  border-radius: inherit; cursor: pointer; list-style: none;
+}
+.office-guide-summary::-webkit-details-marker { display: none; }
+.office-guide-summary:hover { background: #faf7fd; }
+.office-guide-summary > .tile, .office-guide-chevron { flex: none; }
+.office-guide-label { display: grid; gap: 2px; min-width: 0; }
+.office-guide-label > span { font-size: .83rem; color: var(--muted-foreground); }
+.office-guide-chevron { margin-inline-start: auto; color: #6941a6; }
+.office-guide[open] .office-guide-chevron { transform: rotate(180deg); }
+.office-guide-content {
+  display: grid; gap: 16px; padding: 16px clamp(12px, 2vw, 20px) 20px;
+  border-top: 1px solid var(--border); font-size: .9rem; line-height: 1.65;
+}
+.office-guide-content h2 { margin-bottom: 5px; font-size: 1rem; font-weight: 800; }
+.office-guide-content ul { list-style: disc; margin: 0; padding-inline-start: 1.25em; }
+.office-guide-content li + li { margin-top: 4px; }
+.office-guide-topics { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 16px 24px; }
+.office-guide-warning { padding: 12px 14px; border: 1px solid #f2d9e1; border-radius: 12px; background: #fcf4f7; }
+.office-guide-warning p { margin-top: 9px; }
+.office-guide-warning p strong { color: #85264e; }
+.office-guide-sources { display: flex; flex-wrap: wrap; gap: 4px 12px; color: var(--muted-foreground); font-size: .8rem; }
+.office-guide-sources a { color: #593590; text-decoration: underline; text-underline-offset: 2px; }
 .panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .text-link { display: inline-flex; align-items: center; gap: 5px; color: #5e40a7; font-size: .86rem; font-weight: 750; }
 .text-link:hover { text-decoration: underline; }

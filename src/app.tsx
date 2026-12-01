@@ -15,6 +15,7 @@ import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
 import { WorkoutOverview } from './features/workout/workout-overview'
+import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
 import hero from './assets/studio-hero.png'
@@ -180,6 +181,7 @@ function Dashboard({ catalog, userId, onShowTips }: {
       </div>
     </section>
     <WorkoutOverview userId={userId} />
+    <OfficeSyndromeGuide />
     <div className="dashboard-grid">
       <section className="panel prep-panel">
         <h2>เตรียมตัวก่อนฝึก</h2>
