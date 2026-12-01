@@ -2,9 +2,10 @@ import { ClipboardList } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Button } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase'
-import { dailyImpacts, habits, painAreas, painDurations, type ScreeningAnswers } from '../onboarding/screening'
+import { activityQuestions, dailyImpacts, getPainRating, habits, painAreas, painDurations, type ScreeningAnswers } from '../onboarding/screening'
 
-type ScreeningState = { status: 'loading' | 'empty' | 'error' } | { status: 'ready'; answers: ScreeningAnswers }
+type SavedScreeningAnswers = Omit<ScreeningAnswers, 'occupation_category'>
+type ScreeningState = { status: 'loading' | 'empty' | 'error' } | { status: 'ready'; answers: SavedScreeningAnswers }
 
 function AnswerList({ labels, empty }: { labels: string[]; empty: string }) {
   return labels.length ? <ul className="profile-screening-tags">
@@ -22,8 +23,8 @@ export function ProfileScreening({ userId }: { userId: string }) {
       try {
         if (!supabase) throw new Error('Screening is unavailable')
         const { data, error } = await supabase.from('first_login_screenings')
-          .select('occupation, habits, pain_areas, pain_duration, pain_score, daily_impact')
-          .eq('user_id', userId).abortSignal(request.signal).maybeSingle<ScreeningAnswers>()
+          .select('occupation, habits, pain_areas, pain_duration, pain_score, daily_impact, exercise_frequency, exercise_duration, sitting_duration, movement_frequency')
+          .eq('user_id', userId).abortSignal(request.signal).maybeSingle<SavedScreeningAnswers>()
         if (error) throw error
         if (!request.signal.aborted) setScreening(data ? { status: 'ready', answers: data } : { status: 'empty' })
       } catch {
@@ -52,7 +53,7 @@ export function ProfileScreening({ userId }: { userId: string }) {
   </section>
 }
 
-function ScreeningDetails({ answers }: { answers: ScreeningAnswers }) {
+function ScreeningDetails({ answers }: { answers: SavedScreeningAnswers }) {
   const habitLabels = habits.filter(([value]) => answers.habits.includes(value)).map(([, label]) => label)
   const areaLabels = painAreas.filter(([value]) => answers.pain_areas.includes(value)).map(([, label]) => label)
   const duration = painDurations.find(([value]) => value === answers.pain_duration)?.[1]
@@ -63,7 +64,14 @@ function ScreeningDetails({ answers }: { answers: ScreeningAnswers }) {
     <div className="profile-value"><dt>พฤติกรรมที่ทำเป็นประจำ</dt><dd><AnswerList labels={habitLabels} empty="ไม่ได้เลือกพฤติกรรม" /></dd></div>
     <div className="profile-value"><dt>บริเวณที่ปวด</dt><dd><AnswerList labels={areaLabels} empty="ไม่มีอาการปวด" /></dd></div>
     <div className="profile-value"><dt>ระยะเวลาที่มีอาการปวด</dt><dd>{duration ?? 'ไม่มีอาการปวด'}</dd></div>
-    <div className="profile-value"><dt>ระดับความปวด</dt><dd>{answers.pain_score} / 10</dd></div>
+    <div className="profile-value"><dt>ระดับความปวด</dt><dd>{answers.pain_score} / 10 · {getPainRating(answers.pain_score).meaning}</dd></div>
     <div className="profile-value"><dt>ผลกระทบต่อชีวิตประจำวัน</dt><dd>{impact ?? 'ไม่ระบุ'}</dd></div>
+    {Object.entries(activityQuestions).map(([field, { label, options }]) => {
+      const value = options.find(([id]) => id === answers[field as keyof typeof activityQuestions])?.[1]
+      return <div className="profile-value" key={field}>
+        <dt>{label}</dt>
+        <dd className={value ? undefined : 'muted'}>{value ?? 'ยังไม่ได้ตอบ'}</dd>
+      </div>
+    })}
   </dl>
 }

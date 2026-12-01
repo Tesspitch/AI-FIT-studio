@@ -4,7 +4,8 @@ import { Button } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase'
 import { SignOutButton } from '../account/account'
 import {
-  buildScreeningAnswers, dailyImpacts, habits, isMissingScreeningTable, maxOccupationLength, painAreas, painDurations,
+  activityQuestions, buildScreeningAnswers, dailyImpacts, getPainRating, habits, isMissingScreeningTable,
+  maxOccupationLength, occupations, painAreas, painDurations, painRatings,
 } from './screening'
 
 type Status = 'checking' | 'required' | 'completed' | 'unavailable' | 'error'
@@ -47,7 +48,7 @@ export function ScreeningGate({ userId, brand, children }: {
         <span className="auth-mode-mark"><ClipboardList size={25} strokeWidth={1.8} aria-hidden="true" /></span>
         <div>
           <h1 id="screening-title">แบบคัดกรองก่อนเริ่มฝึก</h1>
-          {status === 'required' && <p className="auth-caption">ตอบ 6 ข้อครั้งเดียว คำตอบจะบันทึกไว้ในบัญชีของคุณ</p>}
+          {status === 'required' && <p className="auth-caption">ตอบ 10 ข้อครั้งเดียว คำตอบจะบันทึกไว้ในบัญชีของคุณ</p>}
         </div>
       </div>
       {status === 'checking' && <p role="status">กำลังตรวจสอบสถานะแบบคัดกรอง</p>}
@@ -69,6 +70,7 @@ export function ScreeningGate({ userId, brand, children }: {
 }
 
 function ScreeningForm({ onComplete }: { onComplete: () => void }) {
+  const [occupation, setOccupation] = useState('')
   const [noPain, setNoPain] = useState(false)
   const [selectedAreas, setSelectedAreas] = useState<string[]>([])
   const [painScore, setPainScore] = useState(0)
@@ -76,6 +78,7 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
   const [error, setError] = useState('')
   const pending = useRef(false)
   const painHeading = useRef<HTMLLegendElement>(null)
+  const currentPainRating = getPainRating(painScore)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -110,11 +113,20 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
 
   return <form className="screening-form" onSubmit={submit}>
     <fieldset className="screening-questions" disabled={saving}>
-      <label className="screening-occupation">
-        <strong>1. ปัจจุบันท่านประกอบอาชีพอะไร?</strong>
-        <input name="occupation" type="text" maxLength={maxOccupationLength} required
-          autoComplete="off" placeholder="เช่น พนักงานสำนักงาน นักศึกษา" />
-      </label>
+      <fieldset className="screening-question">
+        <legend>1. ปัจจุบันท่านประกอบอาชีพอะไร?</legend>
+        <div className="screening-options">
+          {occupations.map(([value, label]) => <label key={value}>
+            <input type="radio" name="occupation_category" value={value} required
+              checked={occupation === value} onChange={() => setOccupation(value)} />{label}
+          </label>)}
+        </div>
+        {occupation === 'other' && <label className="screening-occupation">
+          ระบุอาชีพ
+          <input name="occupation_other" type="text" maxLength={maxOccupationLength} required
+            autoComplete="off" placeholder="เช่น ช่างภาพ" />
+        </label>}
+      </fieldset>
 
       <fieldset className="screening-question">
         <legend>2. ท่านมีพฤติกรรมใดเป็นประจำ?</legend>
@@ -159,15 +171,23 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
 
       <fieldset className="screening-question" disabled={noPain}>
         <legend><label htmlFor="screening-pain-score">5. ระดับความปวดของท่าน (Pain Score) อยู่ที่เท่าใด?</label></legend>
+        <p id="screening-score-instructions">คำชี้แจง: กรุณาประเมินระดับความปวดหรือความไม่สบายกายของท่าน โดยเลือกคะแนนตั้งแต่ 0–10 คะแนน ตามความรู้สึกของท่านในปัจจุบัน</p>
+        <p className="screening-scale-title">เกณฑ์การประเมินระดับความปวด (Numeric Rating Scale: NRS)</p>
+        <ul className="screening-scale-guide">
+          {painRatings.map((rating) => <li key={rating.range} data-current={currentPainRating === rating || undefined}>
+            <strong>{rating.range} คะแนน · {rating.meaning}</strong>
+            <span>{rating.detail}</span>
+          </li>)}
+        </ul>
+        <p id="screening-score-selection">โปรดเลือกคะแนนที่ตรงกับระดับความปวดของท่านมากที่สุด</p>
         <div className="screening-scale">
           <input id="screening-pain-score" name="pain_score" type="range" min={0} max={10} step={1}
-            value={painScore} aria-describedby="screening-score-ends"
+            value={painScore} aria-describedby="screening-score-instructions screening-score-selection"
+            aria-valuetext={`${painScore} คะแนน · ${currentPainRating.meaning}`}
             onChange={(event) => setPainScore(event.currentTarget.valueAsNumber)} />
-          <output htmlFor="screening-pain-score">{painScore} / 10</output>
+          <output htmlFor="screening-pain-score">{painScore} / 10 · {currentPainRating.meaning}</output>
         </div>
-        <p className="screening-scale-ends" id="screening-score-ends"><span>0 = ไม่ปวด</span><span>10 = ปวดมากที่สุด</span></p>
       </fieldset>
-
       <fieldset className="screening-question" disabled={noPain}>
         <legend>6. อาการปวดส่งผลต่อชีวิตประจำวันหรือไม่?</legend>
         {noPain ? <p>ไม่ส่งผล</p> : <div className="screening-options">
@@ -176,10 +196,18 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
           </label>)}
         </div>}
       </fieldset>
+      {Object.entries(activityQuestions).map(([name, { question, options }]) => <fieldset key={name} className="screening-question">
+        <legend>{question}</legend>
+        <div className="screening-options">
+          {options.map(([value, label]) => <label key={value}>
+            <input type="radio" name={name} value={value} required />{label}
+          </label>)}
+        </div>
+      </fieldset>)}
     </fieldset>
     {error && <p className="notice notice-error" role="alert">{error}</p>}
     <div className="screening-actions">
-      <Button type="submit" disabled={saving}>{saving ? 'กำลังบันทึก' : 'บันทึกและเข้าใช้งาน'}</Button>
+      <Button type="submit" disabled={saving}>{saving ? 'กำลังบันทึก' : 'บันทึกคำตอบและไปต่อ'}</Button>
     </div>
   </form>
 }

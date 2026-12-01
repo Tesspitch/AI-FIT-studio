@@ -7,7 +7,7 @@ import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from '
 import { Button } from './components/ui/button'
 import { BackButton } from './components/ui/back-button'
 import { useExercises } from './features/exercises/use-exercises'
-import { Account, AccountAvatar, History, SignIn, SignOutButton, useAccount, useProfile } from './features/account/account'
+import { Account, AccountAvatar, History, ProfileGate, SignIn, SignOutButton, useAccount, type ProfileState } from './features/account/account'
 import { useOfficeReferral } from './features/account/office-referral'
 import { QuickTips, useQuickTips } from './features/onboarding/quick-tips'
 import { ScreeningGate } from './features/onboarding/screening-gate'
@@ -47,7 +47,9 @@ export function App() {
     return <Navigate to="/" replace />
   }
   return <ScreeningGate key={user.id} userId={user.id} brand={<Brand />}>
-    <Workspace pathname={pathname} user={user} />
+    <ProfileGate user={user} brand={<Brand />}>
+      {(profileState) => <Workspace pathname={pathname} user={user} profileState={profileState} />}
+    </ProfileGate>
   </ScreeningGate>
 }
 
@@ -81,7 +83,11 @@ function SignInPage({ loading, inviteToken }: { loading: boolean; inviteToken?: 
   </div>
 }
 
-function Workspace({ pathname, user }: { pathname: string; user: NonNullable<ReturnType<typeof useAccount>['user']> }) {
+function Workspace({ pathname, user, profileState }: {
+  pathname: string
+  user: NonNullable<ReturnType<typeof useAccount>['user']>
+  profileState: ProfileState
+}) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
     try {
       return localStorage.getItem('ai-fit.sidebar-collapsed') === 'true'
@@ -91,7 +97,6 @@ function Workspace({ pathname, user }: { pathname: string; user: NonNullable<Ret
   })
   const pageLabel = (pathname === '/profile' ? 'โปรไฟล์' : pages.find(({ path }) => path === pathname)?.label) ?? 'รายละเอียดท่า'
   const catalog = useExercises()
-  const profileState = useProfile(user.id)
   const tips = useQuickTips(user.id, pathname)
   const gardenCheckIn = useGardenCheckIn()
   const displayName = profileState.profile?.display_name?.trim()

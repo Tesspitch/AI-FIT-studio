@@ -1,6 +1,6 @@
 import { FunctionsHttpError, isAuthError, type Session, type User } from '@supabase/supabase-js'
-import { Activity, CalendarDays, ChevronRight, Clock3, Dumbbell, LogIn, LogOut, Pencil, Repeat2, UserRound, UserRoundPlus } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Activity, CalendarDays, ChevronRight, Clock3, Dumbbell, LogIn, LogOut, Mars, Pencil, Repeat2, UserRound, UserRoundPlus, Venus } from 'lucide-react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import googleLogo from '../../assets/google-g.png'
 import { Button } from '../../components/ui/button'
@@ -9,6 +9,8 @@ import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { isGoogleSignInEnabled, supabase } from '../../lib/supabase'
 import { isInternalAddress, normalizeUsername, usernameLoginAddress, usernamePattern } from './username'
 import { ProfileScreening } from './profile-screening'
+import { AgeWheel } from './age-wheel'
+import { emptyProfile, genderLabels, isProfileComplete, readProfileForm, type PersonalProfile } from './personal-profile'
 import { formatRoutineTime, maneevejScoringVersion } from '../pose/maneevej-session'
 import {
   buildHistoryRows, exerciseDurationMs, exerciseName, historyDurationMs, historyFilterOptions, historySortOptions,
@@ -70,7 +72,7 @@ export function useAccount() {
   return { user: null, loading: true }
 }
 
-export function Account({ user, profileState }: { user: User; profileState: ReturnType<typeof useProfile> }) {
+export function Account({ user, profileState }: { user: User; profileState: ProfileState }) {
   return <>
     <div className="page-heading"><h1>โปรไฟล์</h1><p>จัดการบัญชีและข้อมูลส่วนตัวของคุณ</p></div>
     <div className="profile-overview" key={user.id}>
@@ -286,19 +288,9 @@ export function SignIn({ register, onModeChange, inviteToken }: {
   </section>
 }
 
-type ProfileFields = {
-  display_name: string | null
-  age: number | null
-  height_cm: number | null
-  weight_kg: number | null
-  experience_level: string | null
-}
-
-const experienceOptions = [
-  { value: 'beginner', label: 'เพิ่งเริ่มออกกำลังกาย' },
-  { value: 'occasional', label: 'ออกกำลังกายเป็นครั้งคราว' },
-  { value: 'regular', label: 'ออกกำลังกายเป็นประจำ' },
-]
+const genderChoices = [
+  { value: 'male', icon: Mars }, { value: 'female', icon: Venus }, { value: 'other', icon: UserRound },
+] as const
 
 function accountAvatarUrl(metadata: User['user_metadata']) {
   for (const value of [metadata.avatar_url, metadata.picture]) {
@@ -323,31 +315,142 @@ export function AccountAvatar({ user, size }: { user: User | null; size: 'header
   </span>
 }
 
-export function useProfile(userId: string | undefined) {
-  const [profile, setProfile] = useState<ProfileFields | null>(null)
+function useProfile(userId: string) {
+  const [profile, setProfile] = useState<PersonalProfile | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
 
   useEffect(() => {
-    if (!supabase || !userId) return
+    const client = supabase
+    if (!client) return
     const controller = new AbortController()
-    void supabase.from('profiles').select('display_name, age, height_cm, weight_kg, experience_level')
-      .eq('id', userId).abortSignal(controller.signal).maybeSingle().then(({ data, error }) => {
+    void (async () => {
+      try {
+        const { data, error } = await client.from('profiles').select('display_name, age, height_cm, weight_kg, gender')
+          .eq('id', userId).abortSignal(controller.signal).maybeSingle()
         if (controller.signal.aborted) return
-        if (error) setLoadFailed(true)
-        else setProfile(data ?? { display_name: null, age: null, height_cm: null, weight_kg: null, experience_level: null })
-      })
+        if (error) throw error
+        setProfile(data ?? emptyProfile)
+      } catch {
+        if (!controller.signal.aborted) setLoadFailed(true)
+      }
+    })()
     return () => controller.abort()
-  }, [userId])
+  }, [loadAttempt, userId])
 
-  return { profile, setProfile, loadFailed }
+  function retry() {
+    setLoadFailed(false)
+    setLoadAttempt((attempt) => attempt + 1)
+  }
+
+  return { profile, setProfile, loadFailed, retry }
 }
 
-function Profile({ user, profileState }: { user: User; profileState: ReturnType<typeof useProfile> }) {
-  const { profile, setProfile, loadFailed } = profileState
+export type ProfileState = ReturnType<typeof useProfile>
+
+async function saveProfile(userId: string, profile: PersonalProfile) {
+  if (!supabase) throw new Error('Account service unavailable')
+  const { error } = await supabase.from('profiles').upsert({ id: userId, ...profile })
+  if (error) throw error
+}
+
+export function ProfileGate({ user, brand, children }: {
+  user: User
+  brand: ReactNode
+  children: (profileState: ProfileState) => ReactNode
+}) {
+  const profileState = useProfile(user.id)
+  const { profile, setProfile, loadFailed, retry } = profileState
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const pending = useRef(false)
+
+  if (profile && isProfileComplete(profile)) return children(profileState)
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (pending.current) return
+    const draft = readProfileForm(new FormData(event.currentTarget))
+    if (!isProfileComplete(draft)) {
+      setError('กรุณากรอกข้อมูลส่วนตัวให้ครบก่อนบันทึก')
+      return
+    }
+    pending.current = true
+    setSaving(true)
+    setError('')
+    try {
+      await saveProfile(user.id, draft)
+      setProfile(draft)
+    } catch {
+      setError('บันทึกข้อมูลส่วนตัวไม่สำเร็จ กรุณาลองอีกครั้ง')
+    } finally {
+      pending.current = false
+      setSaving(false)
+    }
+  }
+
+  return <div className="auth-page screening-page">
+    <header className="auth-header screening-header">
+      {brand}
+      <SignOutButton className="screening-sign-out" />
+    </header>
+    <main className="panel auth-card screening-card" aria-labelledby="profile-setup-title" aria-busy={!profile && !loadFailed}>
+      <div className="auth-form-heading">
+        <span className="auth-mode-mark"><UserRound size={25} aria-hidden="true" /></span>
+        <div>
+          <h1 id="profile-setup-title">กรอกข้อมูลส่วนตัว</h1>
+          {profile && <p className="auth-caption">กรอกให้ครบก่อนเข้าใช้งาน คุณแก้ไขข้อมูลได้ในหน้าโปรไฟล์</p>}
+        </div>
+      </div>
+      {profile ? <form className="account-form profile-form" onSubmit={submit}>
+        <ProfileInputs profile={profile} busy={saving} />
+        {error && <p className="notice notice-error" role="alert">{error}</p>}
+        <div className="profile-actions">
+          <Button type="submit" disabled={saving}>{saving ? 'กำลังบันทึก' : 'บันทึกและเข้าใช้งาน'}</Button>
+        </div>
+      </form> : loadFailed ? <>
+        <p className="notice notice-error" role="alert">โหลดข้อมูลโปรไฟล์ไม่สำเร็จ</p>
+        <div className="profile-actions"><Button variant="outline" onClick={retry}>ลองอีกครั้ง</Button></div>
+      </> : <p role="status">กำลังโหลดข้อมูลโปรไฟล์</p>}
+    </main>
+  </div>
+}
+
+function ProfileInputs({ profile, busy, nameInput }: { profile: PersonalProfile; busy: boolean; nameInput?: Ref<HTMLInputElement> }) {
+  return <fieldset disabled={busy} aria-label="ข้อมูลส่วนตัว">
+    <label>ชื่อที่แสดง
+      <input ref={nameInput} name="display_name" autoComplete="nickname" placeholder="เช่น มิน" defaultValue={profile.display_name ?? ''} maxLength={100} required />
+    </label>
+    <fieldset className="profile-gender">
+      <legend>เพศ</legend>
+      <div className="profile-gender-options">
+        {genderChoices.map(({ value, icon: Icon }) => <label key={value}>
+          <input type="radio" name="gender" value={value} defaultChecked={profile.gender === value} required />
+          <span><Icon size={18} aria-hidden="true" />{genderLabels[value]}</span>
+        </label>)}
+      </div>
+    </fieldset>
+    <div className="profile-measurements">
+      <AgeWheel age={profile.age} disabled={busy} />
+      <label>ส่วนสูง (ซม.)
+        <input name="height_cm" type="number" inputMode="decimal" min={1} step="any" placeholder="เช่น 165.5"
+          defaultValue={profile.height_cm ?? ''} required />
+      </label>
+      <label>น้ำหนัก (กก.)
+        <input name="weight_kg" type="number" inputMode="decimal" min={1} step="any" placeholder="เช่น 58.5"
+          defaultValue={profile.weight_kg ?? ''} required />
+      </label>
+    </div>
+  </fieldset>
+}
+
+function Profile({ user, profileState }: { user: User; profileState: ProfileState }) {
+  const { profile, setProfile } = profileState
   const [editing, setEditing] = useState(false)
   const [message, setMessage] = useState('')
   const [busy, setBusy] = useState(false)
-  const [draftToSave, setDraftToSave] = useState<ProfileFields | null>(null)
+  const [draftToSave, setDraftToSave] = useState<PersonalProfile | null>(null)
+  const [formError, setFormError] = useState('')
   const [saveFailed, setSaveFailed] = useState(false)
   const editingStarted = useRef(false)
   const editButton = useRef<HTMLButtonElement>(null)
@@ -365,23 +468,22 @@ function Profile({ user, profileState }: { user: User; profileState: ReturnType<
   function requestSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy || draftToSave) return
-    const data = new FormData(event.currentTarget)
-    const text = (key: string) => String(data.get(key) ?? '').trim() || null
-    const number = (key: string) => text(key) === null ? null : Number(text(key))
-    setDraftToSave({
-      display_name: text('display_name'), age: number('age'),
-      height_cm: number('height_cm'), weight_kg: number('weight_kg'), experience_level: text('experience_level'),
-    })
+    const draft = readProfileForm(new FormData(event.currentTarget))
+    if (!isProfileComplete(draft)) {
+      setFormError('กรุณากรอกข้อมูลส่วนตัวให้ครบก่อนบันทึก')
+      return
+    }
+    setFormError('')
+    setDraftToSave(draft)
     setSaveFailed(false)
   }
 
   async function save() {
-    if (!draftToSave || busy || !supabase) return
+    if (!draftToSave || busy) return
     setBusy(true)
     setSaveFailed(false)
     try {
-      const { error } = await supabase.from('profiles').upsert({ id: user.id, ...draftToSave })
-      if (error) throw error
+      await saveProfile(user.id, draftToSave)
       setProfile(draftToSave)
       setDraftToSave(null)
       setEditing(false)
@@ -392,9 +494,6 @@ function Profile({ user, profileState }: { user: User; profileState: ReturnType<
       setBusy(false)
     }
   }
-  const experience = profile?.experience_level
-  const experienceLabel = experienceOptions.find(({ value }) => value === experience)?.label
-  const previousExperience = experience && !experienceLabel ? experience : null
   const providerName = [user.user_metadata.full_name, user.user_metadata.name]
     .find((value): value is string => typeof value === 'string' && Boolean(value.trim()))
   const username = typeof user.app_metadata.office_reset_username === 'string'
@@ -404,7 +503,7 @@ function Profile({ user, profileState }: { user: User; profileState: ReturnType<
     { label: 'อายุ', value: profile.age === null ? null : `${profile.age} ปี` },
     { label: 'ส่วนสูง', value: profile.height_cm === null ? null : `${profile.height_cm} ซม.` },
     { label: 'น้ำหนัก', value: profile.weight_kg === null ? null : `${profile.weight_kg} กก.` },
-    { label: 'ประสบการณ์ออกกำลังกาย', value: experienceLabel ?? experience },
+    { label: 'เพศ', value: profile.gender ? genderLabels[profile.gender] : null },
   ] : []
 
   return <div className="profile-layout">
@@ -423,6 +522,7 @@ function Profile({ user, profileState }: { user: User; profileState: ReturnType<
           <Button ref={editButton} variant="outline" disabled={busy} onClick={() => {
             editingStarted.current = true
             setMessage('')
+            setFormError('')
             setEditing(true)
           }}><Pencil size={16} aria-hidden="true" />แก้ไขโปรไฟล์</Button>
         </div>
@@ -434,41 +534,13 @@ function Profile({ user, profileState }: { user: User; profileState: ReturnType<
         </dl>
       </section>}
       {profile && editing && <form className="account-form profile-form" onSubmit={requestSave}>
-        <fieldset disabled={busy}>
-          <legend>ข้อมูลส่วนตัว</legend>
-          <p className="profile-hint">ทุกช่องเว้นว่างได้ และกลับมาแก้ไขภายหลังได้</p>
-          <label>ชื่อที่แสดง
-            <input ref={nameInput} name="display_name" autoComplete="nickname" placeholder="เช่น มิน" defaultValue={profile.display_name ?? ''} maxLength={100} />
-          </label>
-          <div className="profile-measurements">
-            <label>อายุ (ปี)
-              <input name="age" type="number" inputMode="numeric" min={1} step={1} placeholder="เช่น 22"
-                aria-describedby="profile-age-hint" defaultValue={profile.age ?? ''} />
-              <span id="profile-age-hint" className="profile-hint">กรอกเป็นจำนวนเต็ม</span>
-            </label>
-            <label>ส่วนสูง (ซม.)
-              <input name="height_cm" type="number" inputMode="decimal" min={1} step="any" placeholder="เช่น 165.5"
-                defaultValue={profile.height_cm ?? ''} />
-            </label>
-            <label>น้ำหนัก (กก.)
-              <input name="weight_kg" type="number" inputMode="decimal" min={1} step="any" placeholder="เช่น 58.5"
-                defaultValue={profile.weight_kg ?? ''} />
-            </label>
-          </div>
-          <label>ประสบการณ์ออกกำลังกาย
-            <select name="experience_level" defaultValue={experience ?? ''}>
-              <option value="">ไม่ระบุ</option>
-              {experienceOptions.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
-              {previousExperience && <option value={previousExperience}>{previousExperience} (ข้อมูลเดิม)</option>}
-            </select>
-          </label>
-        </fieldset>
+        <ProfileInputs profile={profile} busy={busy} nameInput={nameInput} />
+        {formError && <p className="notice notice-error" role="alert">{formError}</p>}
         <div className="profile-actions">
           <Button variant="outline" disabled={busy} onClick={() => { setMessage(''); setEditing(false) }}>ยกเลิก</Button>
           <Button type="submit" disabled={busy}>{busy ? 'กำลังบันทึก' : 'บันทึกโปรไฟล์'}</Button>
         </div>
       </form>}
-      {!profile && !message && <p role="status">{loadFailed ? 'โหลดข้อมูลโปรไฟล์ไม่สำเร็จ' : 'กำลังโหลดข้อมูลโปรไฟล์'}</p>}
       {message && <p className="notice" role="status">{message}</p>}
     </section>
     {!editing && <SignOutButton className="profile-account-actions" />}
