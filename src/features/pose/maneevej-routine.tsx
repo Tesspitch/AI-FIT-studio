@@ -141,8 +141,8 @@ export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void
         onDuration={registerClipDuration} onEnableSound={blockedSoundRound === roundIndex ? enableClipSound : undefined} />
       <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
-        lastExercise={lastExercise} />
-    </div> : run && <RoutineSummary run={run} rounds={session.rounds}
+        lastStep={lastStep} />
+    </div> : run && <RoutineSummary run={run} rounds={session.rounds} onWorkoutSaved={onWorkoutSaved}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="หากออกตอนนี้ คุณจะต้องเริ่มชุดใหม่" confirmLabel="ออกจากชุดฝึก" pendingLabel="กำลังออก"
