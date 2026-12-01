@@ -53,7 +53,7 @@ export function ProfileScreening({ userId }: { userId: string }) {
   </section>
 }
 
-function ScreeningDetails({ answers }: { answers: SavedScreeningAnswers }) {
+export function ScreeningDetails({ answers }: { answers: SavedScreeningAnswers }) {
   const habitLabels = habits.filter(([value]) => answers.habits.includes(value)).map(([, label]) => label)
   const areaLabels = painAreas.filter(([value]) => answers.pain_areas.includes(value)).map(([, label]) => label)
   const duration = painDurations.find(([value]) => value === answers.pain_duration)?.[1]

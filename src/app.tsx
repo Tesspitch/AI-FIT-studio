@@ -2,7 +2,7 @@ import {
   CalendarDays, Camera, ChevronRight, CircleHelp, ClipboardList,
   Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sprout,
 } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import { Button } from './components/ui/button'
 import { BackButton } from './components/ui/back-button'
@@ -11,6 +11,7 @@ import { Account, AccountAvatar, History, ProfileGate, SignIn, SignOutButton, us
 import { useOfficeReferral } from './features/account/office-referral'
 import { QuickTips, useQuickTips } from './features/onboarding/quick-tips'
 import { ScreeningGate } from './features/onboarding/screening-gate'
+import { MomoAdmin } from './features/admin/momo-admin'
 import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
@@ -39,24 +40,75 @@ const prepSteps = [
 export function App() {
   const { pathname, search, hash } = useLocation()
   const { user, loading } = useAccount()
-  const { inviteToken, invitePending } = useOfficeReferral(search, user ?? null)
+  const isAdminPage = pathname.replace(/\/$/, '') === '/momo-admin'
+  const { inviteToken, invitePending } = useOfficeReferral(loading || user || isAdminPage ? '' : search, null)
   if (loading || invitePending) return <SignInPage loading />
+  if (isAdminPage && pathname !== '/momo-admin') return <Navigate to="/momo-admin" replace />
   if (!user) {
-    if (pathname === '/') return <SignInPage loading={false} inviteToken={inviteToken} />
+    if (pathname === '/' || isAdminPage) return <SignInPage loading={false} inviteToken={isAdminPage ? null : inviteToken} />
     if (pathname.replace(/\/$/, '') === '/profile') {
       return <Navigate to={{ pathname: '/', search, hash }} replace />
     }
     return <Navigate to="/" replace />
   }
-  return <ScreeningGate key={user.id} userId={user.id} brand={<Brand />}>
+  if (isAdminPage) return <MomoAdmin key={user.id} brand={<Brand admin />} />
+  return <MemberEntry key={user.id} pathname={pathname} user={user} />
+}
+
+function MemberEntry({ pathname, user }: {
+  pathname: string
+  user: NonNullable<ReturnType<typeof useAccount>['user']>
+}) {
+  const [role, setRole] = useState<'checking' | 'admin' | 'member' | 'error'>('checking')
+  const [attempt, setAttempt] = useState(0)
+  useOfficeReferral('', role === 'member' ? user : null)
+
+  useEffect(() => {
+    const client = supabase
+    if (!client) return
+    const controller = new AbortController()
+    const timeout = window.setTimeout(() => {
+      controller.abort()
+      setRole('error')
+    }, 5000)
+    void (async () => {
+      try {
+        const { data, error } = await client.rpc('momo_is_report_admin').abortSignal(controller.signal)
+        if (!controller.signal.aborted) setRole(error || typeof data !== 'boolean' ? 'error' : data ? 'admin' : 'member')
+      } catch {
+        if (!controller.signal.aborted) setRole('error')
+      } finally {
+        window.clearTimeout(timeout)
+      }
+    })()
+    return () => {
+      window.clearTimeout(timeout)
+      controller.abort()
+    }
+  }, [attempt])
+
+  if (role === 'checking') return <SignInPage loading />
+  if (role === 'admin') return <Navigate to="/momo-admin" replace />
+  if (role === 'error') return <div className="auth-page screening-page">
+    <header className="auth-header screening-header"><Brand /><SignOutButton className="screening-sign-out" /></header>
+    <main className="panel auth-card screening-card">
+      <p className="notice notice-error" role="alert">ตรวจสอบสิทธิ์บัญชีไม่สำเร็จ กรุณาลองอีกครั้ง</p>
+      <div className="screening-actions"><Button variant="outline" onClick={() => {
+        setRole('checking')
+        setAttempt((current) => current + 1)
+      }}>ลองอีกครั้ง</Button></div>
+    </main>
+  </div>
+
+  return <ScreeningGate userId={user.id} brand={<Brand />}>
     <ProfileGate user={user} brand={<Brand />}>
       {(profileState) => <Workspace pathname={pathname} user={user} profileState={profileState} />}
     </ProfileGate>
   </ScreeningGate>
 }
 
-function Brand() {
-  return <Link to="/" className="brand" aria-label="Momo Fitt หน้าแรก">
+function Brand({ admin = false }: { admin?: boolean }) {
+  return <Link to={admin ? '/momo-admin' : '/'} className="brand" aria-label={admin ? 'Momo Fitt หน้าผู้ดูแล' : 'Momo Fitt หน้าแรก'}>
     <img className="brand-mark" src={momoIcon} alt="" width={39} height={39} />
     <span>Momo <span className="brand-accent">Fitt</span></span>
   </Link>

@@ -4,13 +4,15 @@ import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { supabase } from '../../lib/supabase'
 
-const questions = [
+export const satisfactionQuestions = [
   ['design_score', 'ท่านพึงพอใจต่อรูปแบบและความสวยงามของเว็บไซต์มากน้อยเพียงใด'],
   ['usability_score', 'เว็บไซต์ใช้งานง่ายและสะดวกหรือไม่'],
   ['guidance_score', 'คำแนะนำและวิดีโอสาธิตท่าออกกำลังกายเข้าใจง่ายหรือไม่'],
   ['motivation_score', 'ระบบภารกิจและการสะสมคะแนนช่วยกระตุ้นให้อยากออกกำลังกายหรือไม่'],
   ['overall_score', 'โดยภาพรวมท่านพึงพอใจต่อเว็บไซต์ Momo Fitt มากน้อยเพียงใด'],
 ] as const
+
+const questions = satisfactionQuestions
 
 const ratings = [
   [5, 'พึงพอใจมากที่สุด'], [4, 'พึงพอใจมาก'], [3, 'พึงพอใจปานกลาง'],
