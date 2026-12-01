@@ -1,4 +1,4 @@
-import { Check, Droplets, Leaf, Sprout } from 'lucide-react'
+import { Check, Droplets, Leaf, Pencil, Sprout } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { Button } from '../../components/ui/button'
@@ -11,6 +11,7 @@ export type Garden = {
   fertilizer: number
   water: number
   exp: number
+  plant_name: string | null
   watered_today: number
   fertilized_today: number
   sets_rewarded_today: number
@@ -21,6 +22,7 @@ export type Garden = {
 }
 
 type Action = 'read' | 'check-in' | 'fertilizer' | 'water'
+type GardenAction = Action | 'rename'
 type CareEffect = { kind: 'fertilizer' | 'water'; id: number; fromExp: number; toExp: number }
 
 async function gardenRequest(action: Action, garden: Garden | null, signal?: AbortSignal) {
@@ -182,11 +184,45 @@ export function OfficeGardenShortcut({ garden, message }: { garden: Garden | nul
 
 export function OfficeGarden({ onGardenChange }: { onGardenChange: (garden: Garden) => void }) {
   const [garden, setGarden] = useState<Garden | null>(null)
-  const [pending, setPending] = useState<Action | null>(null)
+  const [pending, setPending] = useState<GardenAction | null>(null)
   const [failed, setFailed] = useState(false)
   const [feedback, setFeedback] = useState('')
   const [careEffect, setCareEffect] = useState<CareEffect | null>(null)
+  const [nameDraft, setNameDraft] = useState<string | null>(null)
+  const [nameError, setNameError] = useState('')
+  const renameButton = useRef<HTMLButtonElement>(null)
+  const restoreNameFocus = useRef(false)
   const requestInFlight = useRef(false)
+
+  useEffect(() => {
+    if (nameDraft !== null || !restoreNameFocus.current) return
+    restoreNameFocus.current = false
+    renameButton.current?.focus({ preventScroll: true })
+  }, [nameDraft])
+
+  async function saveName() {
+    if (requestInFlight.current || nameDraft === null || !supabase) return
+    const name = nameDraft.trim()
+    if (!name) {
+      setNameError('กรุณากรอกชื่อต้นไม้')
+      return
+    }
+    requestInFlight.current = true
+    setPending('rename')
+    setNameError('')
+    try {
+      const { data, error } = await supabase.rpc('office_garden_rename_plant', { p_name: name })
+      if (error || data?.plant_name !== name) throw error ?? new Error('Unexpected plant name')
+      setGarden(data as Garden)
+      onGardenChange(data as Garden)
+      setNameDraft(null)
+    } catch {
+      setNameError('บันทึกชื่อต้นไม้ไม่สำเร็จ กรุณาลองอีกครั้ง')
+    } finally {
+      requestInFlight.current = false
+      setPending(null)
+    }
+  }
 
   const run = useCallback(async (action: Action, previous: Garden | null = null) => {
     if (requestInFlight.current) return
@@ -246,6 +282,27 @@ export function OfficeGarden({ onGardenChange }: { onGardenChange: (garden: Gard
         <h2 id="office-garden-title">สวนของคุณ</h2>
       </div>
       <GardenPlant level={growth.level} effect={careEffect} />
+      {garden && (nameDraft === null ? <div className="garden-plant-name">
+        {garden.plant_name && <strong>{garden.plant_name}</strong>}
+        <Button ref={renameButton} variant="ghost" className={garden.plant_name ? 'garden-name-edit' : undefined}
+          aria-label={garden.plant_name ? 'แก้ไขชื่อ' : undefined} title={garden.plant_name ? 'แก้ไขชื่อ' : undefined} onClick={() => {
+          restoreNameFocus.current = true
+          setNameError('')
+          setNameDraft(garden.plant_name ?? '')
+        }}><Pencil size={15} aria-hidden="true" />{!garden.plant_name && 'ตั้งชื่อต้นไม้'}</Button>
+      </div> : <form className="garden-name-form" onSubmit={(event) => {
+        event.preventDefault()
+        void saveName()
+      }}>
+        <label htmlFor="garden-plant-name">ชื่อต้นไม้</label>
+        <input id="garden-plant-name" value={nameDraft} maxLength={40} required autoFocus
+          disabled={pending === 'rename'} onChange={(event) => setNameDraft(event.target.value)} />
+        {nameError && <p role="alert">{nameError}</p>}
+        <div>
+          <Button variant="ghost" disabled={pending === 'rename'} onClick={() => setNameDraft(null)}>ยกเลิก</Button>
+          <Button type="submit" disabled={pending !== null}>{pending === 'rename' ? 'กำลังบันทึก' : 'บันทึกชื่อ'}</Button>
+        </div>
+      </form>)}
       <div className="garden-growth">
         <div><strong>เลเวล {growth.level} · {growth.name}</strong><span>{garden?.exp ?? 0} EXP</span></div>
         <GardenGrowthBar exp={garden?.exp ?? 0} effect={careEffect} />
