@@ -19,9 +19,9 @@ import { useWorkoutSatisfaction } from './features/workout/workout-satisfaction'
 import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
-import hero from './assets/studio-hero.png'
-import signInArt from './assets/sign-in-studio.png'
-import officeResetLogo from './assets/office-reset-logo-stretch.png'
+import momoMascot from './assets/momo-mascot.png'
+import momoStretch from './assets/momo-mascot-stretch.png'
+import momoIcon from './assets/momo-fitt-icon.png'
 
 const pages = [
   { path: '/', label: 'ภาพรวม', icon: House },
@@ -56,9 +56,9 @@ export function App() {
 }
 
 function Brand() {
-  return <Link to="/" className="brand" aria-label="Office Reset หน้าแรก">
-    <img className="brand-mark" src={officeResetLogo} alt="" width={39} height={39} />
-    <span>Office <span className="brand-accent">Reset</span></span>
+  return <Link to="/" className="brand" aria-label="Momo Fitt หน้าแรก">
+    <img className="brand-mark" src={momoIcon} alt="" width={39} height={39} />
+    <span>Momo <span className="brand-accent">Fitt</span></span>
   </Link>
 }
 
@@ -73,7 +73,7 @@ function SignInPage({ loading, inviteToken }: { loading: boolean; inviteToken?: 
           <h2 id="auth-intro-title">พักจากโต๊ะสักนิด</h2>
           <p>ยืดเหยียดระหว่างวันสำหรับคนทำงานหน้าคอม พร้อมดูท่าทางของตัวเองผ่านกล้อง</p>
         </div>
-        <img src={signInArt} alt="" fetchPriority="high" />
+        <img src={momoMascot} alt="" fetchPriority="high" />
         <div className="auth-privacy"><ShieldCheck size={17} aria-hidden="true" />ภาพจากกล้องประมวลผลบนอุปกรณ์ของคุณ</div>
       </section>
       {loading ? <section className="auth-card panel" aria-busy="true">
@@ -174,7 +174,7 @@ function Dashboard({ catalog, userId, onShowTips }: {
       </Button>
     </div>
     <section className="hero" aria-labelledby="hero-title">
-      <img src={hero} alt="" className="hero-art" fetchPriority="high" />
+      <img src={momoStretch} alt="" className="hero-art" fetchPriority="high" />
       <div className="hero-copy">
         <h2 id="hero-title">พักจากโต๊ะ<br className="hero-break" /> แล้วขยับร่างกาย</h2>
         <p>ยืดเหยียดในช่วงพักและดูท่าทางของตัวเอง<br className="hero-break" /> ผ่านกล้องระหว่างฝึก</p>

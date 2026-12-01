@@ -67,7 +67,7 @@ export function ShareOfficeReset() {
   }
 
   return <section className="garden-share" aria-labelledby="garden-share-title">
-    <h3 id="garden-share-title">ชวนเพื่อนมาใช้ Office Reset</h3>
+    <h3 id="garden-share-title">ชวนเพื่อนมาใช้ Momo Fitt</h3>
     {url ? <>
       {referral === undefined && <p role="status">กำลังโหลดลิงก์ชวนเพื่อน</p>}
       {referral === null && <div className="garden-share-actions">
@@ -98,7 +98,7 @@ export function ShareOfficeReset() {
         {instagram === 'copied' ? <p role="status">คัดลอกลิงก์แล้ว วางในสติกเกอร์ลิงก์บนสตอรี่ หรือส่งให้เพื่อนทางข้อความได้</p>
           : <>
             <p role="status"><Copy size={14} aria-hidden="true" />คัดลอกลิงก์ด้านล่าง แล้ววางในสตอรี่หรือข้อความบน Instagram</p>
-            <input aria-label="ลิงก์ Office Reset" readOnly value={sharedUrl ?? ''} onFocus={(event) => event.currentTarget.select()} />
+            <input aria-label="ลิงก์ Momo Fitt" readOnly value={sharedUrl ?? ''} onFocus={(event) => event.currentTarget.select()} />
           </>}
         <Button asChild variant="ghost">
           <a href="https://www.instagram.com/" target="_blank" rel="noopener noreferrer">เปิด Instagram</a>

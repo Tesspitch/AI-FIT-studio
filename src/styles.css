@@ -72,7 +72,7 @@ h1, h2, h3, p { margin: 0; }
 .dashboard-heading p { grid-area: description; }
 
 .hero { position: relative; isolation: isolate; overflow: hidden; min-height: 308px; border-radius: 25px; background: #eae0fb; border: 1px solid #e8def8; display: grid; align-items: center; }
-.hero-art { position: absolute; z-index: -1; width: min(64%, 570px); height: 100%; inset: 0 0 0 auto; object-fit: cover; object-position: center 54%; mask-image: linear-gradient(90deg, transparent 0%, #000 23%); }
+.hero-art { position: absolute; z-index: -1; width: 50%; height: calc(100% - 28px); inset: 14px 0 auto auto; object-fit: contain; }
 .hero-copy { padding: 34px 37px; }
 .hero h2 { font-size: clamp(2.05rem, 3.65vw, 3.4rem); font-weight: 850; line-height: 1.11; letter-spacing: -.055em; color: #34234f; }
 .hero p { font-size: .98rem; color: #544367; line-height: 1.65; margin: 13px 0 21px; }
@@ -605,7 +605,7 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
 .auth-intro-copy p { max-width: 23em; margin-top: 12px; color: #57456c; line-height: 1.65; }
 .auth-intro img {
   position: absolute; z-index: -1; inset: auto 0 38px; width: 100%; height: 65%;
-  object-fit: contain; object-position: center bottom; mask-image: linear-gradient(180deg, transparent, #000 14%, #000 91%, transparent);
+  object-fit: contain; object-position: center bottom;
 }
 .auth-privacy { display: inline-flex; gap: 7px; align-items: center; width: fit-content; padding: 7px 10px; border-radius: 10px; background: #f9f5ff; color: #4e4265; font-size: .76rem; }
 .auth-privacy svg { flex: none; color: #28755e; }
@@ -777,7 +777,6 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
   .sidebar { padding-inline: 13px; }
   .hero { min-height: 280px; }
   .hero-copy { padding-inline: 26px; }
-  .hero-art { width: 65%; }
 }
 @media (width > 800px) {
   .sidebar .brand { overflow: hidden; }
@@ -824,15 +823,15 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
   .auth-intro-copy { max-width: 55%; }
   .auth-intro-copy h2 { font-size: clamp(1.38rem, 5vw, 1.85rem); }
   .auth-intro-copy p { font-size: .82rem; margin-top: 6px; }
-  .auth-intro img { inset: 0 0 0 auto; width: 55%; height: 100%; object-fit: cover; mask-image: linear-gradient(90deg, transparent, #000 21%); }
+  .auth-intro img { inset: 8px 0 auto auto; width: 48%; height: calc(100% - 16px); object-position: center; }
   .auth-privacy { display: none; }
   .auth-card { border-radius: 20px; }
 }
 @media (max-width: 570px) {
   .main-content { padding-inline: 14px; }
-  .hero { min-height: 425px; align-items: start; }
-  .hero-copy { padding: 22px; }
-  .hero-art { top: auto; bottom: 0; height: 58%; width: 100%; object-position: center 61%; mask-image: linear-gradient(180deg, transparent, #000 24%); }
+  .hero { min-height: 0; align-items: start; }
+  .hero-copy { grid-row: 1; padding: 22px 22px 10px; }
+  .hero-art { position: relative; grid-row: 2; inset: auto; height: 210px; width: 100%; margin-bottom: 12px; }
   .hero h2 { font-size: 2.1rem; }
   .hero-break { display: none; }
   .hero p { margin: 7px 0 12px; }

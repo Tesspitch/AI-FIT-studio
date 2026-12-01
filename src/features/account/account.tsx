@@ -249,8 +249,8 @@ export function SignIn({ register, onModeChange, inviteToken }: {
       <div>
         <h1 id="auth-title">{register ? 'สมัครสมาชิก' : 'เข้าสู่ระบบ'}</h1>
         <p className="auth-caption">{register
-          ? (inviteToken ? 'คุณกำลังสมัครผ่านลิงก์ชวนเพื่อน' : 'สร้างบัญชีเพื่อเริ่มฝึกกับ Office Reset')
-          : 'เข้าสู่ Office Reset เพื่อเริ่มฝึก'}</p>
+          ? (inviteToken ? 'คุณกำลังสมัครผ่านลิงก์ชวนเพื่อน' : 'สร้างบัญชีเพื่อเริ่มฝึกกับ Momo Fitt')
+          : 'เข้าสู่ Momo Fitt เพื่อเริ่มฝึก'}</p>
       </div>
     </div>
     <form key={usernameSignup ? 'username' : emailSignup ? 'email' : 'sign-in'} className="account-form" onSubmit={submit}>
