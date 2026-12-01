@@ -1,5 +1,5 @@
 import { ClipboardList } from 'lucide-react'
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import { Button } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase'
 import { SignOutButton } from '../account/account'
@@ -184,6 +184,7 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
           <input id="screening-pain-score" name="pain_score" type="range" min={0} max={10} step={1}
             value={painScore} aria-describedby="screening-score-instructions screening-score-selection"
             aria-valuetext={`${painScore} คะแนน · ${currentPainRating.meaning}`}
+            style={{ '--pain-fill': `${painScore * 10}%` } as CSSProperties}
             onChange={(event) => setPainScore(event.currentTarget.valueAsNumber)} />
           <output htmlFor="screening-pain-score">{painScore} / 10 · {currentPainRating.meaning}</output>
         </div>

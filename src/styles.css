@@ -591,7 +591,21 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
 .screening-options label:has(input:disabled) { opacity: .6; cursor: default; }
 .screening-options input { flex: none; width: 16px; height: 16px; margin: 0; accent-color: #6742b5; }
 .screening-scale { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-.screening-scale input { flex: 1; min-width: 0; min-height: 36px; accent-color: #6742b5; }
+.screening-scale input {
+  --pain-accent: #6742b5;
+  --pain-track: linear-gradient(to right, var(--pain-accent) var(--pain-fill), #e9e0f5 var(--pain-fill));
+  appearance: none; flex: 1; min-width: 0; min-height: 44px; margin: 0; padding: 0; border: 0;
+  background: transparent; cursor: pointer;
+}
+.screening-scale input::-webkit-slider-runnable-track { height: 8px; border-radius: 999px; background: var(--pain-track); }
+.screening-scale input::-moz-range-track { height: 8px; border-radius: 999px; background: var(--pain-track); }
+.screening-scale input::-webkit-slider-thumb {
+  appearance: none; width: 16px; height: 16px; margin-top: -4px; border: 0; border-radius: 50%; background: var(--pain-accent);
+}
+.screening-scale input::-moz-range-thumb {
+  width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--pain-accent);
+}
+.screening-scale input:disabled { opacity: .55; cursor: default; }
 .screening-scale output {
   flex: none; min-width: 64px; padding: 5px 8px; border-radius: 10px;
   background: #f2e9ff; color: #54338e; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums;
