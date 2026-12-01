@@ -225,7 +225,7 @@ function GardenPage({ onGardenChange }: { onGardenChange: (garden: Garden) => vo
   return <>
     <div className="page-heading">
       <h1>ดูแลต้นไม้</h1>
-      <p>เช็กอินรับปุ๋ยและใช้น้ำจากการฝึกเพื่อให้ต้นไม้เติบโต</p>
+      <p>เช็กอินรับน้ำ ฝึกครบเซ็ตรับปุ๋ย แล้วกดใช้เพื่อเพิ่ม EXP ให้ต้นไม้</p>
     </div>
     <OfficeGarden onGardenChange={onGardenChange} />
   </>

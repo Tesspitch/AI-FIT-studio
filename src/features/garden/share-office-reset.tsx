@@ -4,8 +4,6 @@ import { Button } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase'
 import { referralId } from '../account/office-referral'
 
-const fertilizerReward = 10
-
 function shareUrl() {
   const configured = import.meta.env.VITE_PUBLIC_SITE_URL?.trim()
   try {
@@ -70,7 +68,6 @@ export function ShareOfficeReset() {
 
   return <section className="garden-share" aria-labelledby="garden-share-title">
     <h3 id="garden-share-title">ชวนเพื่อนมาใช้ Office Reset</h3>
-    <p>ได้ปุ๋ย {fertilizerReward} แต้มเมื่อเพื่อนสมัครผ่านลิงก์ชวนและบันทึกการฝึกครั้งแรกสำเร็จ</p>
     {url ? <>
       {referral === undefined && <p role="status">กำลังโหลดลิงก์ชวนเพื่อน</p>}
       {referral === null && <div className="garden-share-actions">
@@ -80,7 +77,7 @@ export function ShareOfficeReset() {
           setAttempt((value) => value + 1)
         }}>ลองอีกครั้ง</Button>
       </div>}
-      {referral && <p>เพื่อนฝึกสำเร็จแล้ว {referral.rewarded} คน · รับปุ๋ยแล้ว {referral.rewarded * fertilizerReward} แต้ม</p>}
+      {referral && <p>เพื่อนฝึกสำเร็จแล้ว {referral.rewarded} คน</p>}
       <div className="garden-share-actions">
         {inviteUrl && <Button onClick={() => void copyInvite()}>
           <Copy size={16} aria-hidden="true" />คัดลอกลิงก์ชวน

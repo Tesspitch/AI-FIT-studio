@@ -3,6 +3,16 @@ import { groupRoundsForStorage, type RoundResult } from '../pose/maneevej-sessio
 
 export type ManeevejWorkout = { id: string; startedAt: number; endedAt: number; rounds: RoundResult[] }
 
+export async function rewardManeevejFirstSet(run: Pick<ManeevejWorkout, 'id' | 'startedAt'>, rounds: RoundResult[]) {
+  if (!supabase) return
+  const { error } = await supabase.rpc('office_garden_first_set', {
+    p_session: run.id,
+    p_started_at: new Date(run.startedAt).toISOString(),
+    p_elapsed_ms: rounds.map(({ elapsedMs }) => Math.round(elapsedMs)),
+  })
+  if (error) throw error
+}
+
 export async function saveManeevejRoutine(workout: ManeevejWorkout) {
   if (!supabase) throw new Error('Supabase is unavailable')
   const { data, error } = await supabase.rpc('save_maneevej_routine_v2', {

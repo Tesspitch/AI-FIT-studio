@@ -11,7 +11,7 @@ import preparationClip from '../../assets/maneevej/get_ready.mp4'
 import { BackButton } from '../../components/ui/back-button'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
-import { saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
+import { rewardManeevejFirstSet, saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
 import {
   createManeevejTracker, maneevejExercises, maneevejTrackingStatus, measureManeevej, updateManeevej, type ManeevejExercise,
 } from './maneevej'
@@ -40,6 +40,7 @@ export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void
   const [clipInfo, setClipInfo] = useState<{ roundIndex: number; duration: number | null } | null>(null)
   const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
   const title = useRef<HTMLHeadingElement>(null)
+  const firstSetRewardAttempt = useRef<string | null>(null)
   const clipRef = useRef<HTMLVideoElement>(null)
   const { roundIndex } = session
   const { exerciseIndex, setNumber } = getRoutineStep(roundIndex)
@@ -55,6 +56,13 @@ export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void
   useEffect(() => {
     title.current?.focus()
   }, [session.phase, roundIndex])
+
+  useEffect(() => {
+    if (!run || session.rounds.length !== maneevejExercises.length || firstSetRewardAttempt.current === run.id) return
+    firstSetRewardAttempt.current = run.id
+    // Saving the full workout also awards any missed first-set reward.
+    void rewardManeevejFirstSet(run, session.rounds).catch(() => {})
+  }, [run, session.rounds])
 
   function registerClipDuration(duration: number | null) {
     setClipInfo({ roundIndex, duration })
