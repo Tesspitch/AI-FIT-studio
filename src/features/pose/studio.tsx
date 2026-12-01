@@ -24,15 +24,15 @@ type WorkoutStatus =
   | { phase: 'idle' | 'active' }
   | { phase: 'saving' | 'failed' | 'saved'; workout: CompletedDemoWorkout }
 
-export function Studio({ catalog }: { catalog: ReturnType<typeof useExercises> }) {
+export function Studio({ catalog, onWorkoutSaved }: { catalog: ReturnType<typeof useExercises>; onWorkoutSaved: () => void }) {
   const [params] = useSearchParams()
-  if (params.get('routine') === 'maneevej') return <ManeevejRoutine />
+  if (params.get('routine') === 'maneevej') return <ManeevejRoutine onWorkoutSaved={onWorkoutSaved} />
   const selectedId = params.get('exercise')
   const isDemo = selectedId === shoulderRaiseDemo.id
   const exercise = catalog.exercises.find(({ id }) => id === selectedId)
   if (!isDemo && !exercise) return <ExercisePicker catalog={catalog} hasInvalidSelection={Boolean(selectedId)} />
 
-  return <StudioWorkout key={selectedId} catalog={catalog} exercise={exercise} isDemo={isDemo} />
+  return <StudioWorkout key={selectedId} catalog={catalog} exercise={exercise} isDemo={isDemo} onWorkoutSaved={onWorkoutSaved} />
 }
 
 function ExercisePicker({ catalog, hasInvalidSelection }: {
@@ -77,7 +77,8 @@ function ExercisePicker({ catalog, hasInvalidSelection }: {
   </>
 }
 
-function StudioWorkout({ catalog, exercise, isDemo }: {
+function StudioWorkout({ catalog, exercise, isDemo, onWorkoutSaved }: {
+  onWorkoutSaved: () => void
   catalog: ReturnType<typeof useExercises>
   exercise: Exercise | undefined
   isDemo: boolean
@@ -149,6 +150,7 @@ function StudioWorkout({ catalog, exercise, isDemo }: {
     try {
       await saveDemoWorkout(workout)
       setWorkoutStatus({ phase: 'saved', workout })
+      onWorkoutSaved()
     } catch {
       setWorkoutStatus({ phase: 'failed', workout })
     } finally {

@@ -32,7 +32,7 @@ const demoClips: Record<ManeevejExercise['id'], string> = {
   'release-energy': releaseEnergyClip,
 }
 
-export function ManeevejRoutine() {
+export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void }) {
   const navigate = useNavigate()
   const [session, dispatch] = useReducer(routineReducer, initialSession)
   const [run, setRun] = useState<Pick<ManeevejWorkout, 'id' | 'startedAt'> | null>(null)
@@ -143,7 +143,7 @@ export function ManeevejRoutine() {
       <RoutineCamera key={roundIndex} exercise={exercise} round={round}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
         lastExercise={lastExercise} />
-    </div> : run && <RoutineSummary run={run} rounds={session.rounds}
+    </div> : run && <RoutineSummary run={run} rounds={session.rounds} onWorkoutSaved={onWorkoutSaved}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="หากออกตอนนี้ คุณจะต้องเริ่มชุดใหม่" confirmLabel="ออกจากชุดฝึก" pendingLabel="กำลังออก"
@@ -151,10 +151,11 @@ export function ManeevejRoutine() {
   </>
 }
 
-function RoutineSummary({ run, rounds, onRestart }: {
+function RoutineSummary({ run, rounds, onRestart, onWorkoutSaved }: {
   run: Pick<ManeevejWorkout, 'id' | 'startedAt'>
   rounds: RecordedRound[]
   onRestart: () => void
+  onWorkoutSaved: () => void
 }) {
   const [workout] = useState(() => ({ ...run, endedAt: Math.max(run.startedAt, Date.now()), rounds }))
   const [status, setStatus] = useState<'saving' | 'saved' | 'error'>('saving')
@@ -169,12 +170,13 @@ function RoutineSummary({ run, rounds, onRestart }: {
     try {
       await saveManeevejRoutine(workout)
       setStatus('saved')
+      onWorkoutSaved()
     } catch {
       setStatus('error')
     } finally {
       pending.current = false
     }
-  }, [workout])
+  }, [onWorkoutSaved, workout])
 
   useEffect(() => {
     if (attempted.current) return

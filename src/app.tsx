@@ -15,6 +15,7 @@ import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
 import { WorkoutOverview } from './features/workout/workout-overview'
+import { useWorkoutSatisfaction } from './features/workout/workout-satisfaction'
 import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
@@ -100,6 +101,7 @@ function Workspace({ pathname, user, profileState }: {
   const catalog = useExercises()
   const tips = useQuickTips(user.id, pathname)
   const gardenCheckIn = useGardenCheckIn()
+  const satisfaction = useWorkoutSatisfaction()
   const displayName = profileState.profile?.display_name?.trim()
   const toggleLabel = sidebarCollapsed ? 'ขยายแถบด้านข้าง' : 'ย่อแถบด้านข้าง'
 
@@ -141,7 +143,7 @@ function Workspace({ pathname, user, profileState }: {
         ? 'main-content route-enter studio-content' : 'main-content route-enter'}>
         {(gardenCheckIn.checkedIn || pathname === '/') && <Routes>
           <Route path="/" element={<Dashboard catalog={catalog} userId={user.id} onShowTips={tips.open} />} />
-          <Route path="/studio" element={<Studio catalog={catalog} />} />
+          <Route path="/studio" element={<Studio catalog={catalog} onWorkoutSaved={satisfaction.onWorkoutSaved} />} />
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
           <Route path="/garden" element={<GardenPage onGardenChange={gardenCheckIn.setGarden} />} />
@@ -153,7 +155,8 @@ function Workspace({ pathname, user, profileState }: {
         <OfficeGardenShortcut garden={gardenCheckIn.garden} message={gardenCheckIn.message} />}
     </div>
     {gardenCheckIn.dialog}
-    {tips.visible && gardenCheckIn.checkedIn && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
+    {gardenCheckIn.checkedIn && satisfaction.dialog}
+    {tips.visible && gardenCheckIn.checkedIn && !satisfaction.blocking && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
   </div>
 }
 
