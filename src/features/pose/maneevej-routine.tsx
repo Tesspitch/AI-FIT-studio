@@ -32,7 +32,7 @@ const demoClips: Record<ManeevejExercise['id'], string> = {
   'release-energy': releaseEnergyClip,
 }
 
-export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void }) {
+export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void }) {
   const navigate = useNavigate()
   const [session, dispatch] = useReducer(routineReducer, initialSession)
   const [run, setRun] = useState<Pick<ManeevejWorkout, 'id' | 'startedAt'> | null>(null)
@@ -150,7 +150,7 @@ export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void
       <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
         lastStep={lastStep} />
-    </div> : run && <RoutineSummary run={run} rounds={session.rounds} onWorkoutSaved={onWorkoutSaved}
+    </div> : run && <RoutineSummary run={run} rounds={session.rounds} onRoutineSaved={onRoutineSaved}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="หากออกตอนนี้ คุณจะต้องเริ่มชุดใหม่" confirmLabel="ออกจากชุดฝึก" pendingLabel="กำลังออก"
@@ -158,11 +158,11 @@ export function ManeevejRoutine({ onWorkoutSaved }: { onWorkoutSaved: () => void
   </>
 }
 
-function RoutineSummary({ run, rounds, onRestart, onWorkoutSaved }: {
+function RoutineSummary({ run, rounds, onRestart, onRoutineSaved }: {
   run: Pick<ManeevejWorkout, 'id' | 'startedAt'>
   rounds: RecordedRound[]
   onRestart: () => void
-  onWorkoutSaved: () => void
+  onRoutineSaved: () => void
 }) {
   const [workout] = useState(() => ({ ...run, endedAt: Math.max(run.startedAt, Date.now()), rounds }))
   const [status, setStatus] = useState<'saving' | 'saved' | 'error'>('saving')
@@ -177,13 +177,13 @@ function RoutineSummary({ run, rounds, onRestart, onWorkoutSaved }: {
     try {
       await saveManeevejRoutine(workout)
       setStatus('saved')
-      onWorkoutSaved()
+      onRoutineSaved()
     } catch {
       setStatus('error')
     } finally {
       pending.current = false
     }
-  }, [onWorkoutSaved, workout])
+  }, [onRoutineSaved, workout])
 
   useEffect(() => {
     if (attempted.current) return

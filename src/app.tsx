@@ -195,7 +195,7 @@ function Workspace({ pathname, user, profileState }: {
         ? 'main-content route-enter studio-content' : 'main-content route-enter'}>
         {(gardenCheckIn.checkedIn || pathname === '/') && <Routes>
           <Route path="/" element={<Dashboard catalog={catalog} userId={user.id} onShowTips={tips.open} />} />
-          <Route path="/studio" element={<Studio catalog={catalog} onWorkoutSaved={satisfaction.onWorkoutSaved} />} />
+          <Route path="/studio" element={<Studio catalog={catalog} onRoutineSaved={satisfaction.onRoutineSaved} />} />
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
           <Route path="/garden" element={<GardenPage onGardenChange={gardenCheckIn.setGarden} />} />

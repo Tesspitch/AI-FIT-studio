@@ -19,16 +19,19 @@ const ratings = [
   [2, 'พึงพอใจน้อย'], [1, 'พึงพอใจน้อยที่สุด'],
 ] as const
 
-type Status = 'checking' | 'not_due' | 'required' | 'completed' | 'submitted' | 'error'
+type Status = 'idle' | 'checking' | 'not_due' | 'required' | 'completed' | 'submitted' | 'error'
 
 export function useWorkoutSatisfaction() {
-  const [status, setStatus] = useState<Status>('checking')
+  const [status, setStatus] = useState<Status>('idle')
   const [attempt, setAttempt] = useState(0)
-  const refresh = useCallback(() => setAttempt((current) => current + 1), [])
+  const checkAfterRoutine = useCallback(() => {
+    setStatus('checking')
+    setAttempt((current) => current + 1)
+  }, [])
 
   useEffect(() => {
     const client = supabase
-    if (!client) return
+    if (!client || attempt === 0) return
     const request = new AbortController()
     const timeout = window.setTimeout(() => {
       request.abort()
@@ -53,17 +56,14 @@ export function useWorkoutSatisfaction() {
   }, [attempt])
 
   return {
-    onWorkoutSaved: refresh,
+    onRoutineSaved: checkAfterRoutine,
     blocking: status === 'required' || status === 'submitted' || status === 'error',
     dialog: status === 'required' || status === 'submitted'
       ? <SatisfactionDialog submitted={status === 'submitted'} onSubmitted={() => setStatus('submitted')}
           onContinue={() => setStatus('completed')} />
       : status === 'error' ? <ConfirmDialog role="dialog" title="ตรวจสอบสถานะแบบประเมินไม่สำเร็จ"
           description="กรุณาลองอีกครั้งเพื่อตรวจสอบว่าต้องตอบแบบประเมินหลังการฝึกหรือไม่"
-          confirmLabel="ลองอีกครั้ง" pendingLabel="กำลังตรวจสอบ" pending={false} onConfirm={() => {
-            setStatus('checking')
-            refresh()
-          }} /> : null,
+          confirmLabel="ลองอีกครั้ง" pendingLabel="กำลังตรวจสอบ" pending={false} onConfirm={checkAfterRoutine} /> : null,
   }
 }
 
