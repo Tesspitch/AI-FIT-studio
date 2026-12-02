@@ -988,6 +988,7 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
 .community-menu summary::-webkit-details-marker { display: none; }
 .community-menu > div { position: absolute; right: 0; top: 100%; z-index: 2; display: grid; min-width: 146px; padding: 5px; border: 1px solid var(--border); border-radius: 8px; background: white; box-shadow: 0 6px 18px #29173b1c; }
 .community-menu > div a { display: flex; align-items: center; padding: 10px 12px; }
+.community-comment-menu > div { min-width: 108px; }
 .community-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 9px 0; }
 .community-workout { margin-top: 10px; padding: 12px; border: 1px solid #eadff7; border-radius: 8px; background: #f5effc; }
 .community-workout > strong { color: #53338f; }

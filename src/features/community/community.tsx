@@ -278,9 +278,30 @@ function Comment({ item, postId, pending, change, openTarget, editor, onEditor }
   editor: 'reply' | 'edit' | null; onEditor: (kind: 'reply' | 'edit' | null) => void
 }) {
   const [error, setError] = useState(false)
+  const menu = useRef<HTMLDetailsElement>(null)
+
+  function selectAction(action: () => void) {
+    if (menu.current) {
+      menu.current.open = false
+      menu.current.querySelector('summary')?.focus()
+    }
+    action()
+  }
+
   if (item.body === null) return <p className="community-comment community-tombstone">ความคิดเห็นนี้ถูกลบแล้ว</p>
   return <div className="community-comment">
-    <Author author={item.author} date={item.created_at} edited={Boolean(item.edited_at)} />
+    <div className="community-post-head">
+      <Author author={item.author} date={item.created_at} edited={Boolean(item.edited_at)} />
+      {item.own && <details ref={menu} className="community-menu community-comment-menu">
+        <summary aria-label="ตัวเลือกคอมเมนต์"><MoreHorizontal size={18} aria-hidden="true" /></summary>
+        <div>
+          <Button variant="ghost" disabled={pending}
+            onClick={() => selectAction(() => onEditor(editor === 'edit' ? null : 'edit'))}>แก้ไข</Button>
+          <Button variant="ghost" disabled={pending}
+            onClick={() => selectAction(() => openTarget('delete', item.id))}>ลบ</Button>
+        </div>
+      </details>}
+    </div>
     <p className="community-body">{item.body}</p>
     <div className="community-comment-actions">
       <button type="button" className="community-icon" aria-pressed={item.liked}
@@ -290,10 +311,7 @@ function Comment({ item, postId, pending, change, openTarget, editor, onEditor }
           void change(() => communityAction(postId, 'like', { comment: item.id, liked: !item.liked }), true).catch(() => setError(true))
         }}><ThumbsUp size={17} aria-hidden="true" /></button>
       {!item.parent_id && <Button variant="ghost" disabled={pending} onClick={() => onEditor(editor === 'reply' ? null : 'reply')}>ตอบกลับ</Button>}
-      {item.own ? <>
-        <Button variant="ghost" disabled={pending} onClick={() => onEditor(editor === 'edit' ? null : 'edit')}>แก้ไข</Button>
-        <Button variant="ghost" disabled={pending} onClick={() => openTarget('delete', item.id)}>ลบ</Button>
-      </> : <Button variant="ghost" disabled={pending} onClick={() => openTarget('report', item.id)}>รายงาน</Button>}
+      {!item.own && <Button variant="ghost" disabled={pending} onClick={() => openTarget('report', item.id)}>รายงาน</Button>}
     </div>
     {error && <p role="alert">กดถูกใจไม่สำเร็จ</p>}
     {editor && <CommentInput key={editor} label={editor === 'edit' ? 'แก้ไขคอมเมนต์' : 'ข้อความตอบกลับ'}
