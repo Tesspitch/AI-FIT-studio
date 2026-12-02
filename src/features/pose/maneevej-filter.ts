@@ -54,6 +54,7 @@ export function createManeevejFilter() {
       right: blendArm(previous.pose.right, pose.right, sampleMs),
       spread: spread === null || pose.spread === null ? pose.spread : blend(spread, pose.spread, spreadAlpha),
       headHeight: blend(headHeight, pose.headHeight, -Math.expm1(-sampleMs / slowResponseMs)),
+      headVisible: pose.headVisible,
     }
     previous = { pose: filtered, timestamp }
     return filtered

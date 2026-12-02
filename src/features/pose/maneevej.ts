@@ -32,7 +32,7 @@ type Side = 'left' | 'right'
 type Point = { x: number; y: number; z: number }
 type WorldPoint = Point & { visibility?: number; presence?: number }
 type Arm = { elevation: number; flexion: number; height: number; forward: number; direction: number; planeDeviation?: number }
-export type ManeevejFrame = { left: Arm | null; right: Arm | null; spread: number | null; headHeight: number }
+export type ManeevejFrame = { left: Arm | null; right: Arm | null; spread: number | null; headHeight: number; headVisible?: boolean }
 
 const radiansToDegrees = 180 / Math.PI
 const trackingConfidence = 0.65
@@ -98,52 +98,131 @@ export function measureManeevej(image: readonly Parameters<typeof canDrawLandmar
   if (!left && !right) return null
   const estimatedHead = tracked(0) ? dot(subtract(world[0], shoulders), up) / width : NaN
   const headHeight = Number.isFinite(estimatedHead) ? estimatedHead : 0.56
-  return { left, right, headHeight, spread: left && right ? length(subtract(world[15], world[16])) / width : null }
+  return { left, right, headHeight, headVisible: Number.isFinite(estimatedHead), spread: left && right ? length(subtract(world[15], world[16])) / width : null }
 }
 
-type Bilateral = (left: Arm, right: Arm, spread: number, headHeight: number) => boolean
-const both = (left: Arm, right: Arm, check: (arm: Arm) => boolean) => check(left) && check(right)
-const atRest = (arm: Arm) => arm.elevation <= 30 && arm.height < -0.35
-const armsDown: Bilateral = (left, right) => both(left, right, atRest)
-const overhead: Bilateral = (left, right, _spread, head) =>
-  both(left, right, (arm) => arm.elevation >= 130 && arm.flexion <= 40 && arm.height >= Math.max(0.48, head - 0.08))
-const splitHigh: Bilateral = (left, right, spread) => spread >= 1.35 &&
-  both(left, right, (arm) => arm.elevation >= 80 && arm.height >= 0.12)
-const bentAtShoulder: Bilateral = (left, right) =>
-  both(left, right, (arm) => arm.flexion >= 55 && Math.abs(arm.height) <= 0.45 && arm.forward >= 0.12)
-const push: Bilateral = (left, right) =>
-  both(left, right, (arm) => arm.flexion <= 38 && arm.forward >= 0.63 && Math.abs(arm.height) <= 0.45)
-const rules: Record<Exclude<ExerciseId, 'backstroke'>, readonly Bilateral[]> = {
+type PhaseMeasure = (left: Arm, right: Arm, spread: number, head: number) => number
+type Criterion = {
+  value: PhaseMeasure
+  min: number
+  max: number
+  margin: number
+  below: string
+  above: string
+  strictMax?: boolean
+  needsHead?: boolean
+}
+type Phase = readonly Criterion[]
+
+const up = 'ลองยกมือให้สูงขึ้น'
+const down = 'ลองลดมือลงอีกเล็กน้อย'
+const level = 'ลองให้มืออยู่ใกล้ระดับไหล่'
+const bend = 'ลองงอศอกเพิ่มอีกเล็กน้อย'
+const straighten = 'ลองเหยียดแขนเพิ่มอีกเล็กน้อย'
+const closer = 'ลองนำมือเข้าหากัน'
+const apart = 'ลองกางแขนออกอีกเล็กน้อย'
+const forward = 'ลองยื่นมือไปด้านหน้าอีกเล็กน้อย'
+
+function range(value: PhaseMeasure, min: number, max: number, margin: number, below: string, above = below): Criterion {
+  return { value, min, max, margin, below, above }
+}
+
+function arms(metric: (arm: Arm, head: number) => number, min: number, max: number, margin: number,
+  below: string, above = below): Phase {
+  return [range((left, _, __, head) => metric(left, head), min, max, margin, below, above),
+    range((_, right, __, head) => metric(right, head), min, max, margin, below, above)]
+}
+
+const elevation = (arm: Arm) => arm.elevation
+const flexion = (arm: Arm) => arm.flexion
+const height = (arm: Arm) => arm.height
+const reach = (arm: Arm) => arm.forward
+const separation: PhaseMeasure = (_, __, spread) => spread
+const armsDown: Phase = [
+  ...arms(elevation, -Infinity, 30, 25, down),
+  ...arms(height, -Infinity, -0.35, 0.4, down).map((rule) => ({ ...rule, strictMax: true })),
+]
+const overhead: Phase = [
+  ...arms(elevation, 130, Infinity, 30, up),
+  ...arms(flexion, -Infinity, 40, 30, straighten),
+  ...arms((arm, head) => arm.height - Math.max(0.48, head - 0.08), 0, Infinity, 0.4, up)
+    .map((rule) => ({ ...rule, needsHead: true })),
+]
+const splitHigh: Phase = [
+  range(separation, 1.35, Infinity, 0.6, apart),
+  ...arms(elevation, 80, Infinity, 25, up), ...arms(height, 0.12, Infinity, 0.4, up),
+]
+const bentAtShoulder: Phase = [
+  ...arms(flexion, 55, Infinity, 30, bend),
+  ...arms(height, -0.45, 0.45, 0.4, level), ...arms(reach, 0.12, Infinity, 0.35, forward),
+]
+const push: Phase = [
+  ...arms(flexion, -Infinity, 38, 30, straighten),
+  ...arms(reach, 0.63, Infinity, 0.35, forward), ...arms(height, -0.45, 0.45, 0.4, level),
+]
+const rules: Record<Exclude<ExerciseId, 'backstroke'>, readonly Phase[]> = {
   sawasdee: [
-    (left, right, spread) => spread <= 0.58 && both(left, right, (arm) => arm.flexion >= 55 && arm.height >= -0.58 && arm.height <= 0.25 && arm.forward >= 0.12),
-    (left, right, spread) => spread <= 1 && both(left, right, (arm) => atRest(arm) && arm.flexion <= 35),
+    [range(separation, -Infinity, 0.58, 0.6, closer), ...arms(flexion, 55, Infinity, 30, bend),
+      ...arms(height, -0.58, 0.25, 0.4, up, down), ...arms(reach, 0.12, Infinity, 0.35, forward)],
+    [range(separation, -Infinity, 1, 0.6, closer), ...armsDown, ...arms(flexion, -Infinity, 35, 30, straighten)],
     overhead, splitHigh, armsDown,
   ],
   'mo-paeng': [
     bentAtShoulder, push,
-    (left, right, spread) => spread >= 1.65 && both(left, right, (arm) => arm.flexion <= 45 && Math.abs(arm.height) <= 0.45),
-    (left, right, spread) => spread >= 1.05 && both(left, right, (arm) => arm.flexion >= 55 && Math.abs(arm.height) <= 0.5),
-    (left, right, spread, head) => spread < 1.05 && bentAtShoulder(left, right, spread, head),
+    [range(separation, 1.65, Infinity, 0.6, apart), ...arms(flexion, -Infinity, 45, 30, straighten),
+      ...arms(height, -0.45, 0.45, 0.4, level)],
+    [range(separation, 1.05, Infinity, 0.6, apart), ...arms(flexion, 55, Infinity, 30, bend),
+      ...arms(height, -0.5, 0.5, 0.4, level)],
+    [{ ...range(separation, -Infinity, 1.05, 0.6, closer), strictMax: true }, ...bentAtShoulder],
   ],
   'remove-shirt': [
-    (left, right, spread) => spread <= 1.05 && both(left, right, (arm) => arm.flexion >= 55 && arm.height >= -0.55 && arm.height <= 0.25 && arm.forward >= 0.1),
-    (left, right, spread, head) => Math.abs(left.height - right.height) <= 0.35 && overhead(left, right, spread, head),
+    [range(separation, -Infinity, 1.05, 0.6, closer), ...arms(flexion, 55, Infinity, 30, bend),
+      ...arms(height, -0.55, 0.25, 0.4, up, down), ...arms(reach, 0.1, Infinity, 0.35, forward)],
+    [range((left, right) => Math.abs(left.height - right.height), -Infinity, 0.35, 0.4,
+      'ลองให้มือทั้งสองอยู่ระดับใกล้กัน'), ...overhead],
     splitHigh, armsDown,
   ],
   'release-energy': [
     armsDown, overhead,
-    (left, right) => both(left, right, (arm) => arm.flexion >= 55 && Math.abs(arm.height) <= 0.4 && arm.elevation >= 55),
+    [...arms(flexion, 55, Infinity, 30, bend), ...arms(height, -0.4, 0.4, 0.4, level),
+      ...arms(elevation, 55, Infinity, 25, up)],
     push,
   ],
 }
 
-const circleRules: readonly ((arm: Arm) => boolean)[] = [
-  (arm) => arm.elevation <= 28,
-  (arm) => arm.direction >= 45 && arm.direction <= 135 && (arm.planeDeviation ?? 0) <= 35,
-  (arm) => arm.elevation >= 140,
-  (arm) => arm.direction <= -35 && arm.direction >= -135 && (arm.planeDeviation ?? 0) <= 35,
-  (arm) => arm.elevation <= 28,
+const circleDown: Phase = [range(elevation, -Infinity, 28, 25, down)]
+const circlePlane = range((arm) => arm.planeDeviation ?? 0, -Infinity, 35, 25, 'ลองวาดแขนให้อยู่ในแนวหน้าและหลัง')
+const circleRules: readonly Phase[] = [
+  circleDown,
+  [range((arm) => arm.direction, 45, 135, 35, 'ลองวาดแขนไปด้านหน้า'), circlePlane],
+  [range(elevation, 140, Infinity, 30, 'ลองวาดแขนให้สูงขึ้น')],
+  [range((arm) => arm.direction, -135, -35, 35, 'ลองวาดแขนไปด้านหลัง'), circlePlane],
+  circleDown,
 ]
+const unavailable = { deviation: Infinity, hint: null }
+function measurePhase(phase: Phase, left: Arm, right: Arm, spread: number, head: number, headVisible = true) {
+  let deviation = 0
+  let hint: string | null = null
+  for (const rule of phase) {
+    const value = rule.value(left, right, spread, head)
+    if (!Number.isFinite(value)) return unavailable
+    const below = value < rule.min
+    const difference = below ? rule.min - value : rule.strictMax && value === rule.max ? Number.EPSILON : value - rule.max
+    const relative = difference / rule.margin
+    if (relative <= deviation) continue
+    deviation = relative
+    hint = rule.needsHead && !headVisible ? null : below ? rule.below : rule.above
+  }
+  return { deviation, hint }
+}
+
+function measureArmPhase(stage: number, arm: Arm | null) {
+  return arm ? measurePhase(circleRules[stage], arm, arm, 0, 0) : unavailable
+}
+
+function measureBilateralPhase(id: Exclude<ExerciseId, 'backstroke'>, stage: number, pose: ManeevejFrame) {
+  return measurePhase(rules[id][stage], pose.left!, pose.right!, pose.spread!, pose.headHeight, pose.headVisible)
+}
 
 export function createManeevejTracker() {
   return { stage: 0, reps: 0, left: 0, right: 0, stableSince: null as number | null,
@@ -153,6 +232,13 @@ export function createManeevejTracker() {
 }
 
 export type ManeevejTracker = ReturnType<typeof createManeevejTracker>
+export type PhaseObservation = {
+  stage: number
+  tracking: ReturnType<typeof maneevejTrackingStatus>
+  hint: string | null
+  passed?: number
+  complete?: boolean
+}
 
 export function maneevejTrackingStatus(tracker: ManeevejTracker) {
   if (tracker.tracking) return 'tracking'
@@ -161,7 +247,7 @@ export function maneevejTrackingStatus(tracker: ManeevejTracker) {
   return 'missing'
 }
 
-export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: ManeevejFrame | null, timestamp: number) {
+export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: ManeevejFrame | null, timestamp: number): PhaseObservation | undefined {
   if (!Number.isFinite(timestamp) || (tracker.timestamp !== null && timestamp <= tracker.timestamp)) return
   const isCircle = id === 'backstroke'
   const usable = Boolean(pose && (isCircle
@@ -184,7 +270,7 @@ export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: M
   if (usable && tracker.tracking && !gapBetweenValidFrames && gap <= maxSampleIntervalMs) tracker.visibleMs += gap
   tracker.timestamp = timestamp
   tracker.tracking = usable
-  if (!pose || !usable) return
+  if (!pose || !usable) return { stage: tracker.stage, tracking: maneevejTrackingStatus(tracker), hint: null }
   tracker.lastVisibleAt = timestamp
 
   function preserveBest() {
@@ -198,10 +284,12 @@ export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: M
 
   const previousStage = tracker.stage - 1
   const lastQuality = tracker.phases.at(-1)
+  const arm = tracker.side && pose[tracker.side]
+  const staysInPreviousStage = previousStage >= 0 && (isCircle
+    ? (arm ? measureArmPhase(previousStage, arm).deviation === 0
+      : measureArmPhase(previousStage, pose.left).deviation === 0 || measureArmPhase(previousStage, pose.right).deviation === 0)
+    : measureBilateralPhase(id, previousStage, pose).deviation === 0)
   if (previousStage > 0 && lastQuality) {
-    const arm = tracker.side && pose[tracker.side]
-    const staysInPreviousStage = isCircle ? arm && circleRules[previousStage](arm)
-      : rules[id][previousStage](pose.left!, pose.right!, pose.spread!, pose.headHeight)
     const refined = staysInPreviousStage ? measurePhaseQuality(id, previousStage, pose, tracker.side) : null
     if (refined && phaseQualityValue(refined) > phaseQualityValue(lastQuality)) {
       tracker.phases[tracker.phases.length - 1] = refined
@@ -210,31 +298,37 @@ export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: M
   }
 
   let side = tracker.side
-  let matches: boolean
+  let phase: ReturnType<typeof measurePhase>
   const steps = isCircle ? circleRules.length : rules[id].length
   if (isCircle) {
-    const test = circleRules[tracker.stage]
-    const leftMatches = Boolean(pose.left && test(pose.left))
-    const rightMatches = Boolean(pose.right && test(pose.right))
+    const left = measureArmPhase(tracker.stage, pose.left)
+    const right = measureArmPhase(tracker.stage, pose.right)
     if (tracker.stage === 1 && !side) {
-      side = leftMatches && tracker.readyLeft ? 'left' : rightMatches && tracker.readyRight ? 'right' : null
+      side = left.deviation === 0 && tracker.readyLeft ? 'left' : right.deviation === 0 && tracker.readyRight ? 'right' : null
     }
-    matches = side ? (side === 'left' ? leftMatches : rightMatches) : leftMatches || rightMatches
-    if (tracker.stage === 1 && !side) matches = false
+    const eligibleLeft = tracker.stage === 1 && !tracker.readyLeft ? unavailable : left
+    const eligibleRight = tracker.stage === 1 && !tracker.readyRight ? unavailable : right
+    phase = side ? (side === 'left' ? left : right)
+      : eligibleLeft.deviation <= eligibleRight.deviation ? eligibleLeft : eligibleRight
   } else {
-    matches = rules[id][tracker.stage](pose.left!, pose.right!, pose.spread!, pose.headHeight)
+    phase = measureBilateralPhase(id, tracker.stage, pose)
   }
 
+  const matches = phase.deviation === 0
+  const observation: PhaseObservation = {
+    stage: tracker.stage, tracking: 'tracking',
+    hint: !staysInPreviousStage && phase.deviation <= 1 ? phase.hint : null,
+  }
   if (!matches || side !== tracker.candidate) tracker.stableSince = null
   tracker.candidate = side
-  if (!matches) return
+  if (!matches) return observation
   tracker.stableSince ??= timestamp
-  if (timestamp - tracker.stableSince < 90) return
+  if (timestamp - tracker.stableSince < 90) return observation
   tracker.stableSince = null
   tracker.side = side
   if (isCircle && tracker.stage === 0) {
-    tracker.readyLeft = Boolean(pose.left && circleRules[0](pose.left))
-    tracker.readyRight = Boolean(pose.right && circleRules[0](pose.right))
+    tracker.readyLeft = measureArmPhase(0, pose.left).deviation === 0
+    tracker.readyRight = measureArmPhase(0, pose.right).deviation === 0
   }
   const quality = measurePhaseQuality(id, tracker.stage, pose, side)
   if (quality) {
@@ -242,11 +336,13 @@ export function updateManeevej(id: ExerciseId, tracker: ManeevejTracker, pose: M
     preserveBest()
   }
   tracker.stage += 1
-  if (tracker.stage < steps) return
+  const passed = { ...observation, stage: tracker.stage, passed: observation.stage }
+  if (tracker.stage < steps) return passed
   tracker.reps += 1
   if (side) tracker[side] += 1
   tracker.stage = 0
   tracker.side = null
   tracker.candidate = null
   tracker.phases = []
+  return { ...passed, complete: true }
 }

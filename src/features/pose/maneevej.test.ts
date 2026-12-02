@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createManeevejTracker, maneevejExercises, measureManeevej, updateManeevej, type ManeevejFrame } from './maneevej'
 import { measureRoundQuality, qualityScore } from './maneevej-scoring'
 import { createManeevejFilter } from './maneevej-filter'
+import { createManeevejFeedback } from './maneevej-feedback'
 
 function frame(elevation: number, flexion: number, height: number, forward: number, spread: number,
   direction = 0): ManeevejFrame {
@@ -30,6 +31,32 @@ const movements: ManeevejFrame[][] = [
 ]
 
 describe('Maneevej tracking', () => {
+  it('reports a sustained wrist-height error and clears it when the camera loses confidence', () => {
+    const tracker = createManeevejTracker()
+    const feedback = createManeevejFeedback()
+    const lowHands = frame(155, 20, 0.35, 0.18, 0.35)
+    const sample = (pose: ManeevejFrame | null, time: number) =>
+      feedback(updateManeevej('sawasdee', tracker, pose, time), time)
+    sample(chest, 0)
+    expect(sample(chest, 100)?.status).toBe('passed')
+    sample(rest, 130)
+    sample(rest, 230)
+    for (let time = 260; time < 2080; time += 100) sample(rest, time)
+    for (let time = 2080; time < 2680; time += 100) expect(sample(lowHands, time)?.status).toBe('working')
+    expect(sample(lowHands, 2680)).toMatchObject({ status: 'adjust', stage: 2, message: 'ลองยกมือให้สูงขึ้น' })
+    expect(sample(null, 2720)?.status).toBe('recovering')
+    expect(sample(null, 2920)?.status).toBe('missing')
+  })
+
+  it('withholds head-height advice when the head landmark is estimated', () => {
+    const tracker = createManeevejTracker()
+    for (const [pose, time] of [[chest, 0], [chest, 100], [rest, 130], [rest, 230]] as const) {
+      updateManeevej('sawasdee', tracker, pose, time)
+    }
+    const lowHands = { ...frame(155, 20, 0.35, 0.18, 0.35), headVisible: false }
+    expect(updateManeevej('sawasdee', tracker, lowHands, 260)).toMatchObject({ stage: 2, hint: null })
+  })
+
   it.each(maneevejExercises.map((exercise, index) => [exercise.id, movements[index]] as const))(
     'counts a complete ordered sequence once for %s', (id, sequence) => {
       const tracker = createManeevejTracker()

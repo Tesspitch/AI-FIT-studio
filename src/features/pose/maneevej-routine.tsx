@@ -1,4 +1,4 @@
-import { Camera, Check, ChevronDown, Clapperboard, Focus, RotateCcw, ShieldCheck, Volume2 } from 'lucide-react'
+import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, RotateCcw, ShieldCheck, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useReducer, useRef, useState, type Ref } from 'react'
 import type { PoseLandmarkerResult } from '@mediapipe/tasks-vision'
 import { Link, useNavigate } from 'react-router-dom'
@@ -14,7 +14,7 @@ import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { WorkoutShareLink } from '../community/workout-share'
 import { rewardManeevejFirstSet, saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
 import {
-  createManeevejTracker, maneevejExercises, maneevejTrackingStatus, measureManeevej, updateManeevej, type ManeevejExercise,
+  createManeevejTracker, maneevejExercises, measureManeevej, updateManeevej, type ManeevejExercise,
 } from './maneevej'
 import {
   formatRoutineTime, getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, initialSession, setsPerRoutine,
@@ -23,6 +23,8 @@ import {
 import { ReferencePreview } from './reference-preview'
 import { measureRoundQuality, roundQualityTip } from './maneevej-scoring'
 import { createManeevejFilter } from './maneevej-filter'
+import { createManeevejFeedback, type ManeevejFeedback } from './maneevej-feedback'
+import { useManeevejFeedbackSound, type FeedbackCue } from './maneevej-feedback-sound'
 import { useCamera } from './use-camera'
 
 const demoClips: Record<ManeevejExercise['id'], string> = {
@@ -40,6 +42,7 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
   const [confirmExit, setConfirmExit] = useState(false)
   const [clipInfo, setClipInfo] = useState<{ roundIndex: number; duration: number | null } | null>(null)
   const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
+  const feedbackSound = useManeevejFeedbackSound()
   const title = useRef<HTMLHeadingElement>(null)
   const firstSetRewardAttempt = useRef<string | null>(null)
   const clipRef = useRef<HTMLVideoElement>(null)
@@ -104,6 +107,7 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
   }, [roundIndex])
 
   function startRoutine() {
+    if (feedbackSound.enabled) feedbackSound.prepare()
     setClipInfo(null)
     setBlockedSoundRound(null)
     setRun({ id: crypto.randomUUID(), startedAt: Date.now() })
@@ -150,7 +154,8 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
         onDuration={registerClipDuration} onEnableSound={blockedSoundRound === roundIndex ? enableClipSound : undefined} />
       <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
-        lastStep={lastStep} />
+        lastStep={lastStep} soundEnabled={feedbackSound.enabled} onToggleSound={feedbackSound.toggle}
+        playFeedbackSound={feedbackSound.play} />
     </div> : run && <RoutineSummary run={run} rounds={session.rounds} onRoutineSaved={onRoutineSaved}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
@@ -302,16 +307,22 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
   </section>
 }
 
-function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, lastStep }: {
+function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, lastStep, soundEnabled, onToggleSound, playFeedbackSound }: {
   exercise: ManeevejExercise
   setNumber: number
   clipDuration: number | null | undefined
   onBegin: () => void
   onFinish: (result: RoundResult) => void
   lastStep: boolean
+  soundEnabled: boolean
+  onToggleSound: () => void
+  playFeedbackSound: (cue: FeedbackCue) => void
 }) {
   const tracker = useRef(createManeevejTracker())
-  const [snapshot, setSnapshot] = useState(createManeevejTracker)
+  const [trackFeedback] = useState(createManeevejFeedback)
+  const [feedback, setFeedback] = useState<ManeevejFeedback>()
+  const displayed = useRef<ManeevejFeedback | undefined>(undefined)
+  const sounded = useRef(new Set<string>())
   const [roundClock, setRoundClock] = useState<{ deadline: number; durationMs: number } | null>(null)
   const [clipTimedOut, setClipTimedOut] = useState(false)
   const started = useRef(false)
@@ -330,12 +341,19 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
   const camera = useCamera(useCallback((result: PoseLandmarkerResult | null, timestamp: number) => {
     if (finished.current || !started.current || tracker.current.reps > 0) return
     const state = tracker.current
-    const { stage } = state
-    const previousStatus = maneevejTrackingStatus(state)
     const pose = result ? measureManeevej(result.landmarks[0] ?? [], result.worldLandmarks[0] ?? []) : null
-    updateManeevej(exercise.id, state, filterPose(pose, timestamp), timestamp)
-    if (stage !== state.stage || previousStatus !== maneevejTrackingStatus(state) || state.reps > 0) setSnapshot({ ...state })
-  }, [exercise.id, filterPose]))
+    const next = trackFeedback(updateManeevej(exercise.id, state, filterPose(pose, timestamp), timestamp), timestamp)
+    if (!next || next === displayed.current) return
+    displayed.current = next
+    setFeedback(next)
+    const cue = next.status === 'complete' || next.status === 'passed' ? 'passed'
+      : next.status === 'adjust' ? 'adjust' : null
+    if (!cue) return
+    const soundKey = `${cue}:${next.stage}:${next.message ?? ''}`
+    if (sounded.current.has(soundKey)) return
+    sounded.current.add(soundKey)
+    if (roundClock && roundClock.deadline - Date.now() > 3000) playFeedbackSound(cue)
+  }, [exercise.id, filterPose, playFeedbackSound, roundClock, trackFeedback]))
   const startCamera = camera.start
   const live = camera.status === 'live'
   const preview = live || camera.status === 'loading'
@@ -360,18 +378,12 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
   }, [camera.status, clipDuration, live, onBegin, waitingForClip])
 
   const remaining = useCountdown(roundClock?.deadline ?? null, finish)
-  const trackingStatus = maneevejTrackingStatus(snapshot)
   const endingSoon = remaining !== null && remaining > 0 && remaining <= 3
 
-  const status = camera.status === 'error' ? 'เปิดกล้องหรือระบบติดตามไม่สำเร็จ'
+  const cameraMessage = camera.status === 'error' ? 'เปิดกล้องหรือระบบติดตามไม่สำเร็จ'
     : camera.status === 'loading' ? 'กำลังโหลดระบบตรวจจับท่าทาง'
     : !live ? 'กำลังเตรียมกล้อง'
-    : !roundClock ? 'กำลังเตรียมคลิป'
-    : snapshot.reps > 0 ? 'ตรวจจับการเคลื่อนไหวครบรอบแล้ว'
-    : trackingStatus === 'tracking' ? exercise.steps[snapshot.stage]
-    : trackingStatus === 'recovering' ? 'กำลังจับท่าต่อ'
-    : exercise.id === 'backstroke' ? 'หันด้านข้างให้เห็นไหล่ สะโพก ศอก และข้อมือฝั่งที่ฝึก'
-    : 'จัดกล้องให้เห็นไหล่ สะโพก ศอก และข้อมือทั้งสองข้าง'
+    : 'กำลังเตรียมคลิป'
 
   return <>
     <section className="panel camera-panel studio-camera-panel" aria-labelledby="routine-camera-title">
@@ -390,7 +402,7 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
         </dl>}
         {!preview && <div className="camera-placeholder">
           <span className="camera-glyph"><Camera size={29} strokeWidth={1.6} aria-hidden="true" /></span>
-          <strong>{status}</strong>
+          <strong>{cameraMessage}</strong>
         </div>}
         {endingSoon && <>
           <div className="routine-round-countdown" aria-hidden="true">
@@ -400,6 +412,9 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
           <span className="sr-only" role="status">{lastStep ? 'ใกล้จบชุดฝึก' : 'ใกล้ถึงช่วงพัก'}</span>
         </>}
       </div>
+      {live && roundClock && <RoutineFeedback exercise={exercise} feedback={feedback}
+        soundEnabled={soundEnabled} onToggleSound={onToggleSound} />}
+      {live && !roundClock && <p className="routine-feedback-wait" role="status">{cameraMessage}</p>}
       {camera.error && <p className="notice notice-error" role="alert">{camera.error}</p>}
       {camera.status === 'error' && <div className="studio-workout-actions">
         <Button variant="outline" onClick={startCamera}>ลองเปิดกล้องอีกครั้ง</Button>
@@ -409,12 +424,46 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
       <section className="panel studio-info">
         <span className="tile tile-mint"><Focus size={17} aria-hidden="true" /></span>
         <div>
-          <h3>สถานะการตรวจจับ</h3>
-          <p role="status">{status}</p>
+          <h3>การฝึกอัตโนมัติ</h3>
           <p>หมดเวลาแล้วระบบจะไปต่ออัตโนมัติ</p>
         </div>
       </section>
       <p className="privacy-note"><ShieldCheck size={17} aria-hidden="true" />ภาพจากกล้องประมวลผลบนอุปกรณ์ของคุณ</p>
     </aside>
   </>
+}
+
+function RoutineFeedback({ exercise, feedback, soundEnabled, onToggleSound }: {
+  exercise: ManeevejExercise
+  feedback: ManeevejFeedback | undefined
+  soundEnabled: boolean
+  onToggleSound: () => void
+}) {
+  const { status = 'missing', stage = 0, message } = feedback ?? {}
+  const passed = status === 'passed' || status === 'complete'
+  const missing = status === 'missing' || status === 'recovering'
+  const Icon = passed ? CircleCheck : status === 'adjust' ? TriangleAlert : missing ? Camera : Focus
+  const label = status === 'complete' ? 'ตรวจพบครบแล้ว' : status === 'passed' ? 'ผ่านขั้นนี้'
+    : status === 'adjust' ? 'ลองปรับท่า' : missing ? 'กล้องเห็นไม่ครบ' : 'กำลังทำ'
+  const instruction = status === 'complete' ? 'ตรวจจับการเคลื่อนไหวครบลำดับแล้ว'
+    : status === 'adjust' ? message
+    : missing ? exercise.id === 'backstroke' ? 'หันด้านข้างให้เห็นไหล่ สะโพก ศอก และข้อมือฝั่งที่ฝึก'
+      : 'จัดกล้องให้เห็นไหล่ สะโพก ศอก และข้อมือทั้งสองข้าง'
+    : exercise.steps[stage]
+
+  return <section className="routine-feedback" data-feedback={status} aria-label="คำแนะนำท่าทางสด">
+    <div className="routine-feedback-main">
+      <span className="routine-feedback-icon"><Icon size={20} aria-hidden="true" /></span>
+      <div className="routine-feedback-copy">
+        <p className="routine-feedback-step">{exercise.name} · ขั้น {stage + 1}/{exercise.steps.length}</p>
+        <strong>{label}</strong>
+        <p>{instruction}</p>
+      </div>
+    </div>
+    <Button variant="ghost" className="routine-feedback-sound" aria-pressed={soundEnabled}
+      aria-label="เสียงคำแนะนำ" title={soundEnabled ? 'ปิดเสียงคำแนะนำ' : 'เปิดเสียงคำแนะนำ'} onClick={onToggleSound}>
+      {soundEnabled ? <Volume2 size={18} aria-hidden="true" /> : <VolumeX size={18} aria-hidden="true" />}
+    </Button>
+    <span className="sr-only" role="status">{label} · {instruction}</span>
+  </section>
 }
