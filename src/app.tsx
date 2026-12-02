@@ -16,12 +16,12 @@ import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
 import { WorkoutOverview } from './features/workout/workout-overview'
+import { DashboardMascot } from './features/workout/dashboard-mascot'
 import { useWorkoutSatisfaction } from './features/workout/workout-satisfaction'
 import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
 import momoMascot from './assets/momo-mascot.png'
-import momoStretch from './assets/momo-mascot-stretch.png'
 import momoIcon from './assets/momo-fitt-icon.png'
 
 const pages = [
@@ -226,7 +226,7 @@ function Dashboard({ catalog, userId, onShowTips }: {
       </Button>
     </div>
     <section className="hero" aria-labelledby="hero-title">
-      <img src={momoStretch} alt="" className="hero-art" fetchPriority="high" />
+      <DashboardMascot />
       <div className="hero-copy">
         <h2 id="hero-title">พักจากโต๊ะ<br className="hero-break" /> แล้วขยับร่างกาย</h2>
         <p>ยืดเหยียดในช่วงพักและดูท่าทางของตัวเอง<br className="hero-break" /> ผ่านกล้องระหว่างฝึก</p>
