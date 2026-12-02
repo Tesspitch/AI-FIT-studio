@@ -11,6 +11,7 @@ import preparationClip from '../../assets/maneevej/get_ready.mp4'
 import { BackButton } from '../../components/ui/back-button'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
+import { WorkoutShareLink } from '../community/workout-share'
 import { rewardManeevejFirstSet, saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
 import {
   createManeevejTracker, maneevejExercises, maneevejTrackingStatus, measureManeevej, updateManeevej, type ManeevejExercise,
@@ -223,6 +224,7 @@ function RoutineSummary({ run, rounds, onRestart, onRoutineSaved }: {
         <RotateCcw size={17} aria-hidden="true" />ฝึกชุดนี้อีกครั้ง
       </Button>
       {status === 'saved' && <Button asChild><Link to={`/history?session=${workout.id}`}>ดูรายละเอียดในประวัติ</Link></Button>}
+      {status === 'saved' && <WorkoutShareLink sessionId={workout.id} />}
       {status === 'error' && <Button onClick={() => void persist()}>ลองบันทึกอีกครั้ง</Button>}
     </div>
   </section>

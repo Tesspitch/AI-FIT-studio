@@ -7,6 +7,7 @@ import { SignOutButton } from '../account/account'
 import { genderLabels } from '../account/personal-profile'
 import { ScreeningDetails } from '../account/profile-screening'
 import { satisfactionQuestions } from '../workout/workout-satisfaction'
+import { CommunityModeration } from '../community/community-moderation'
 import { userPageSize, workoutPageSize, type AdminUser, type Report } from './admin-report-data'
 
 const dateFormat = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
@@ -136,6 +137,7 @@ export function MomoAdmin({ brand }: { brand: ReactNode }) {
             </ul> : <p>ไม่พบผู้ใช้</p>}
             <Pagination page={page} hasNext={users.length > userPageSize} onPage={setPage} />
           </section>}
+      {!selected && result.status === 'ready' && <CommunityModeration />}
     </main>
   </div>
 }

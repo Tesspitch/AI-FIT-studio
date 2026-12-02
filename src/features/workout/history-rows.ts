@@ -6,6 +6,7 @@ export type HistorySession = {
   total_reps: number
   overall_score: number | null
   ended_at?: string | null
+  status?: string
   scoring_version?: string | null
   workout_exercises: {
     id: string

@@ -1,9 +1,9 @@
 import {
   CalendarDays, Camera, ChevronRight, CircleHelp, ClipboardList,
-  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sprout,
+  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sprout, Users,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import { Link, NavLink, Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom'
+import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { Button } from './components/ui/button'
 import { BackButton } from './components/ui/back-button'
 import { useExercises } from './features/exercises/use-exercises'
@@ -12,6 +12,9 @@ import { useOfficeReferral } from './features/account/office-referral'
 import { QuickTips, useQuickTips } from './features/onboarding/quick-tips'
 import { ScreeningGate } from './features/onboarding/screening-gate'
 import { MomoAdmin } from './features/admin/momo-admin'
+import { Community } from './features/community/community'
+import { isCommunityPath, takeCommunityReturn } from './features/community/community-api'
+import { ShareWorkoutComposer } from './features/community/workout-share'
 import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejSetUrl } from './features/pose/maneevej'
@@ -26,9 +29,10 @@ import momoIcon from './assets/momo-fitt-icon.png'
 
 const pages = [
   { path: '/', label: 'ภาพรวม', icon: House },
-  { path: '/studio', label: 'ห้องฝึก', icon: Dumbbell },
   { path: '/history', label: 'ประวัติ', icon: CalendarDays },
+  { path: '/studio', label: 'ห้องฝึก', icon: Dumbbell },
   { path: '/garden', label: 'สวน', icon: Sprout },
+  { path: '/community', label: 'ชุมชน', icon: Users },
 ]
 
 const prepSteps = [
@@ -40,12 +44,20 @@ const prepSteps = [
 export function App() {
   const { pathname, search, hash } = useLocation()
   const { user, loading } = useAccount()
+  const navigate = useNavigate()
   const isAdminPage = pathname.replace(/\/$/, '') === '/momo-admin'
   const { inviteToken, invitePending } = useOfficeReferral(loading || user || isAdminPage ? '' : search, null)
+  useEffect(() => {
+    if (loading || !user) return
+    const destination = takeCommunityReturn()
+    if (destination && pathname === '/') navigate(destination, { replace: true })
+  }, [loading, navigate, pathname, user])
   if (loading || invitePending) return <SignInPage loading />
   if (isAdminPage && pathname !== '/momo-admin') return <Navigate to="/momo-admin" replace />
   if (!user) {
-    if (pathname === '/' || isAdminPage) return <SignInPage loading={false} inviteToken={isAdminPage ? null : inviteToken} />
+    if (pathname === '/' || isAdminPage || isCommunityPath(pathname)) {
+      return <SignInPage loading={false} inviteToken={isAdminPage ? null : inviteToken} />
+    }
     if (pathname.replace(/\/$/, '') === '/profile') {
       return <Navigate to={{ pathname: '/', search, hash }} replace />
     }
@@ -149,11 +161,14 @@ function Workspace({ pathname, user, profileState }: {
       return false
     }
   })
-  const pageLabel = (pathname === '/profile' ? 'โปรไฟล์' : pages.find(({ path }) => path === pathname)?.label) ?? 'รายละเอียดท่า'
+  const pageLabel = (pathname === '/profile' ? 'โปรไฟล์' : pages.find(({ path }) => path === pathname
+    || (path === '/community' && pathname.startsWith('/community/')))?.label) ?? 'รายละเอียดท่า'
   const catalog = useExercises()
   const tips = useQuickTips(user.id, pathname)
   const gardenCheckIn = useGardenCheckIn()
   const satisfaction = useWorkoutSatisfaction()
+  const [params, setParams] = useSearchParams()
+  const shareId = ['/history', '/studio'].includes(pathname.replace(/\/$/, '')) ? params.get('share') : null
   const displayName = profileState.profile?.display_name?.trim()
   const toggleLabel = sidebarCollapsed ? 'ขยายแถบด้านข้าง' : 'ย่อแถบด้านข้าง'
 
@@ -199,6 +214,8 @@ function Workspace({ pathname, user, profileState }: {
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
           <Route path="/garden" element={<GardenPage onGardenChange={gardenCheckIn.setGarden} />} />
+          <Route path="/community" element={<Community />} />
+          <Route path="/community/:postId" element={<Community />} />
           <Route path="/profile" element={<Account user={user} profileState={profileState} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>}
@@ -208,6 +225,12 @@ function Workspace({ pathname, user, profileState }: {
     </div>
     {gardenCheckIn.dialog}
     {gardenCheckIn.checkedIn && satisfaction.dialog}
+    {gardenCheckIn.checkedIn && !satisfaction.blocking && !satisfaction.checking && shareId &&
+      <ShareWorkoutComposer key={shareId} sessionId={shareId} onClose={() => {
+        const next = new URLSearchParams(params)
+        next.delete('share')
+        setParams(next, { replace: true })
+      }} />}
     {tips.visible && gardenCheckIn.checkedIn && !satisfaction.blocking && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
   </div>
 }

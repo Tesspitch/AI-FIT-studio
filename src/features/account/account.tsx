@@ -9,6 +9,8 @@ import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { isGoogleSignInEnabled, supabase } from '../../lib/supabase'
 import { isInternalAddress, normalizeUsername, usernameLoginAddress, usernamePattern } from './username'
 import { ProfileScreening } from './profile-screening'
+import { WorkoutShareLink } from '../community/workout-share'
+import { storeCommunityReturn } from '../community/community-api'
 import { AgeWheel } from './age-wheel'
 import { emptyProfile, genderLabels, isProfileComplete, readProfileForm, type PersonalProfile } from './personal-profile'
 import { formatRoutineTime, maneevejScoringVersion } from '../pose/maneevej-session'
@@ -219,6 +221,7 @@ export function SignIn({ register, onModeChange, inviteToken }: {
         setMessage('Google ยังไม่พร้อมใช้งานในขณะนี้ กรุณาใช้ชื่อผู้ใช้หรืออีเมล')
         return
       }
+      storeCommunityReturn(window.location.pathname)
       const { error } = await supabase!.auth.signInWithOAuth({
         provider: 'google',
         options: {
@@ -228,6 +231,7 @@ export function SignIn({ register, onModeChange, inviteToken }: {
       })
       if (error) throw error
     } catch {
+      storeCommunityReturn('')
       setMessage('เชื่อมต่อ Google ไม่สำเร็จ กรุณาลองอีกครั้ง')
     } finally {
       setPending(null)
@@ -636,7 +640,7 @@ function HistoryResults({ userId, selectedExerciseId, selectedId, sort, onArchiv
   useEffect(() => {
     const controller = new AbortController()
     void supabase!.from('workout_sessions')
-      .select('id, started_at, ended_at, scoring_version, total_reps, overall_score, workout_exercises(id, exercise_id, total_reps, overall_score, evaluation_config_snapshot, exercises(name), rep_evaluations(rep_number, form_score, feedback))')
+      .select('id, started_at, ended_at, status, scoring_version, total_reps, overall_score, workout_exercises(id, exercise_id, total_reps, overall_score, evaluation_config_snapshot, exercises(name), rep_evaluations(rep_number, form_score, feedback))')
       .eq('user_id', userId).order('started_at', { ascending: false }).order('id', { ascending: false })
       .abortSignal(controller.signal).then(({ data, error }) => {
         if (controller.signal.aborted) return
@@ -676,6 +680,7 @@ function HistoryResults({ userId, selectedExerciseId, selectedId, sort, onArchiv
           <p className="history-date"><CalendarDays size={15} aria-hidden="true" />
             <time dateTime={selected.started_at}>{dateLabel}</time>
           </p>
+          {selected.status === 'completed' && selected.ended_at && <div className="history-share"><WorkoutShareLink sessionId={selected.id} /></div>}
         </div>
         <dl className="history-summary-metrics">
           <div><dt><Activity size={15} aria-hidden="true" />{selected.scoring_version === maneevejScoringVersion

@@ -57,6 +57,7 @@ export function useWorkoutSatisfaction() {
 
   return {
     onRoutineSaved: checkAfterRoutine,
+    checking: status === 'checking',
     blocking: status === 'required' || status === 'submitted' || status === 'error',
     dialog: status === 'required' || status === 'submitted'
       ? <SatisfactionDialog submitted={status === 'submitted'} onSubmitted={() => setStatus('submitted')}

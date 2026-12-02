@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import shoulderRaiseClip from '../../assets/shoulder-raise-demo.mp4'
 import { Button } from '../../components/ui/button'
 import { BackButton } from '../../components/ui/back-button'
+import { WorkoutShareLink } from '../community/workout-share'
 import { referenceVideoUrl } from '../../lib/supabase'
 import type { Exercise, useExercises } from '../exercises/use-exercises'
 import { saveDemoWorkout, type CompletedDemoWorkout, type DemoWorkout } from '../workout/save-demo-workout'
@@ -273,6 +274,7 @@ function StudioWorkout({ catalog, exercise, isDemo }: {
           </>}
           {workoutStatus.phase === 'saved' && <>
             <p role="status">บันทึกผลแล้ว · {workoutStatus.workout.reps.length} รอบ</p>
+            <WorkoutShareLink sessionId={workoutStatus.workout.id} />
             <Button asChild variant="outline">
               <Link to={`/history?session=${workoutStatus.workout.id}`} data-quick-tip-target="open-result">ดูผลในประวัติ</Link>
             </Button>
