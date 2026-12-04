@@ -17,7 +17,7 @@ import { isCommunityPath, takeCommunityReturn } from './features/community/commu
 import { ShareWorkoutComposer } from './features/community/workout-share'
 import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
-import { maneevejSetUrl } from './features/pose/maneevej'
+import { maneevejVariants } from './features/pose/maneevej-variants'
 import { WorkoutOverview } from './features/workout/workout-overview'
 import { DashboardMascot } from './features/workout/dashboard-mascot'
 import { useWorkoutSatisfaction } from './features/workout/workout-satisfaction'
@@ -273,11 +273,11 @@ function Dashboard({ catalog, userId, onShowTips }: {
       <section className="panel catalog-panel">
         <h2>รายการท่า</h2>
         <ul className="exercise-list">
-          <li>
-            <Link to={maneevejSetUrl}>
-              <Layers size={17} aria-hidden="true" />ชุดบริหารมณีเวช 5 ท่า<ChevronRight size={16} aria-hidden="true" />
+          {Object.values(maneevejVariants).map(({ speed, name, url }) => <li key={speed}>
+            <Link to={url}>
+              <Layers size={17} aria-hidden="true" />{name}<ChevronRight size={16} aria-hidden="true" />
             </Link>
-          </li>
+          </li>)}
           <li>
             <Link to={`/studio?exercise=${shoulderRaiseDemo.id}`}>
               <Dumbbell size={17} aria-hidden="true" />{shoulderRaiseDemo.name} (ทดลอง)<ChevronRight size={16} aria-hidden="true" />

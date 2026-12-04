@@ -1,8 +1,6 @@
 import { canDrawLandmark } from './quality'
 import { measurePhaseQuality, phaseQualityValue, type PhaseQuality } from './maneevej-scoring'
 
-export const maneevejSetUrl = '/studio?routine=maneevej'
-
 export const maneevejExercises = [
   {
     id: 'sawasdee', name: 'ท่าสวัสดี', view: 'ด้านหน้า',

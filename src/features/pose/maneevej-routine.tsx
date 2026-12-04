@@ -2,11 +2,6 @@ import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, RotateCcw
 import { useCallback, useEffect, useReducer, useRef, useState, type Ref } from 'react'
 import type { PoseLandmarkerResult } from '@mediapipe/tasks-vision'
 import { Link, useNavigate } from 'react-router-dom'
-import sawasdeeClip from '../../assets/maneevej/1.mp4'
-import moPaengClip from '../../assets/maneevej/2.mp4'
-import removeShirtClip from '../../assets/maneevej/3.mp4'
-import backstrokeClip from '../../assets/maneevej/4.mp4'
-import releaseEnergyClip from '../../assets/maneevej/5.mp4'
 import preparationClip from '../../assets/maneevej/get_ready.mp4'
 import { BackButton } from '../../components/ui/back-button'
 import { Button } from '../../components/ui/button'
@@ -26,16 +21,9 @@ import { createManeevejFilter } from './maneevej-filter'
 import { createManeevejFeedback, type ManeevejFeedback } from './maneevej-feedback'
 import { useManeevejFeedbackSound, type FeedbackCue } from './maneevej-feedback-sound'
 import { useCamera } from './use-camera'
+import type { ManeevejVariant } from './maneevej-variants'
 
-const demoClips: Record<ManeevejExercise['id'], string> = {
-  sawasdee: sawasdeeClip,
-  'mo-paeng': moPaengClip,
-  'remove-shirt': removeShirtClip,
-  backstroke: backstrokeClip,
-  'release-energy': releaseEnergyClip,
-}
-
-export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void }) {
+export function ManeevejRoutine({ variant, onRoutineSaved }: { variant: ManeevejVariant; onRoutineSaved: () => void }) {
   const navigate = useNavigate()
   const [session, dispatch] = useReducer(routineReducer, initialSession)
   const [run, setRun] = useState<Pick<ManeevejWorkout, 'id' | 'startedAt'> | null>(null)
@@ -49,7 +37,7 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
   const { roundIndex } = session
   const { exerciseIndex, setNumber } = getRoutineStep(roundIndex)
   const exercise = maneevejExercises[exerciseIndex]
-  const clip = exercise && demoClips[exercise.id]
+  const clip = exercise && variant.clips[exercise.id]
   const clipDuration = !clip ? null : clipInfo?.roundIndex === roundIndex ? clipInfo.duration : undefined
   const active = session.phase === 'active'
   const preparing = session.phase === 'ready'
@@ -118,7 +106,7 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
     <div className="page-heading back-heading studio-heading">
       <BackButton label="กลับไปเลือกท่า" onClick={() => !done && (active || roundIndex > 0)
         ? setConfirmExit(true) : navigate('/studio')} />
-      <h1>ชุดบริหารมณีเวช</h1>
+      <h1>{variant.name}</h1>
     </div>
     <ol className="routine-progress" aria-label="ลำดับท่าในเซ็ต">
       {maneevejExercises.map(({ id, name }, index) => <li key={id} aria-current={!done && index === exerciseIndex ? 'step' : undefined}
@@ -129,7 +117,7 @@ export function ManeevejRoutine({ onRoutineSaved }: { onRoutineSaved: () => void
     {(active || done) && <div className="routine-heading">
       <p>{done ? `ครบทั้ง ${setsPerRoutine} เซ็ต · เซ็ตละ ${maneevejExercises.length} ท่า`
         : `เซ็ตที่ ${setNumber} / ${setsPerRoutine}`}</p>
-      <h2 ref={title} tabIndex={-1}>{done ? 'จบชุดบริหารมณีเวช' : exercise.name}</h2>
+      <h2 ref={title} tabIndex={-1}>{done ? `ฝึกครบ · ${variant.name}` : exercise.name}</h2>
     </div>}
     {preparing ? <section className="panel routine-preparation" aria-labelledby="routine-ready-title">
       <div className="routine-preparation-heading">

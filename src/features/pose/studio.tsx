@@ -11,7 +11,7 @@ import type { Exercise, useExercises } from '../exercises/use-exercises'
 import { saveDemoWorkout, type CompletedDemoWorkout, type DemoWorkout } from '../workout/save-demo-workout'
 import { initialShoulderRaise, measureShoulderRaise, shoulderRaiseDemo, updateShoulderRaise } from './shoulder-raise'
 import { ManeevejRoutine } from './maneevej-routine'
-import { maneevejSetUrl } from './maneevej'
+import { maneevejVariants } from './maneevej-variants'
 import { ReferencePreview } from './reference-preview'
 import { useCamera } from './use-camera'
 
@@ -27,7 +27,10 @@ type WorkoutStatus =
 
 export function Studio({ catalog, onRoutineSaved }: { catalog: ReturnType<typeof useExercises>; onRoutineSaved: () => void }) {
   const [params] = useSearchParams()
-  if (params.get('routine') === 'maneevej') return <ManeevejRoutine onRoutineSaved={onRoutineSaved} />
+  if (params.get('routine') === 'maneevej') {
+    const variant = params.get('speed') === 'fast' ? maneevejVariants.fast : maneevejVariants.slow
+    return <ManeevejRoutine key={variant.speed} variant={variant} onRoutineSaved={onRoutineSaved} />
+  }
   const selectedId = params.get('exercise')
   const isDemo = selectedId === shoulderRaiseDemo.id
   const exercise = catalog.exercises.find(({ id }) => id === selectedId)
@@ -48,13 +51,13 @@ function ExercisePicker({ catalog, hasInvalidSelection }: {
     <section className="panel status-panel" aria-labelledby="studio-picker-title">
       <h2 id="studio-picker-title">รายการท่า</h2>
       <ul className="exercise-list studio-choice-list">
-        <li>
-          <Link to={maneevejSetUrl}>
+        {Object.values(maneevejVariants).map(({ speed, name, url }) => <li key={speed}>
+          <Link to={url}>
             <Layers size={19} aria-hidden="true" />
-            <span><strong>ชุดบริหารมณีเวช</strong><small>ฝึกต่อเนื่อง 5 ท่า พร้อมช่วงพักระหว่างท่า</small></span>
+            <span><strong>{name}</strong><small>2 เซ็ต พร้อมช่วงพัก</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
-        </li>
+        </li>)}
         <li>
           <Link to={`?exercise=${shoulderRaiseDemo.id}`} data-quick-tip-target="choose-exercise">
             <Dumbbell size={19} aria-hidden="true" />
