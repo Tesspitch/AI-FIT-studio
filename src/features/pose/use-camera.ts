@@ -28,6 +28,13 @@ export function useCamera(onPose?: PoseListener) {
   const [quality, setQuality] = useState<PoseQuality>('missing')
   const [error, setError] = useState('')
   const startCamera = useCallback(() => setEnabled(true), [])
+  const stopCamera = useCallback(() => {
+    poseListener.current?.(null, performance.now())
+    setEnabled(false)
+    setStatus('idle')
+    setError('')
+    setQuality('missing')
+  }, [])
 
   useEffect(() => {
     poseListener.current = onPose
@@ -141,12 +148,6 @@ export function useCamera(onPose?: PoseListener) {
       setDeviceId(id)
     },
     start: startCamera,
-    stop: () => {
-      poseListener.current?.(null, performance.now())
-      setEnabled(false)
-      setStatus('idle')
-      setError('')
-      setQuality('missing')
-    },
+    stop: stopCamera,
   }
 }

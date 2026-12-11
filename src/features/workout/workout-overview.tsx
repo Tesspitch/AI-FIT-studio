@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabase'
 
 type SessionResult = {
   id: string
-  started_at: string
+  ended_at: string
   total_reps: number
   overall_score: number | null
 }
@@ -17,8 +17,8 @@ type OverviewState =
 
 const sessionLimit = 10
 const chartLimit = 7
-const shortDate = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short' })
-const fullDate = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short' })
+const shortDate = new Intl.DateTimeFormat('th-TH', { day: 'numeric', month: 'short', timeZone: 'Asia/Bangkok' })
+const fullDate = new Intl.DateTimeFormat('th-TH', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Bangkok' })
 const scoreFormat = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 1 })
 const deltaFormat = new Intl.NumberFormat('th-TH', { maximumFractionDigits: 1, signDisplay: 'exceptZero' })
 
@@ -31,9 +31,12 @@ export function WorkoutOverview({ userId }: { userId: string }) {
     if (!client) return
     const controller = new AbortController()
     void client.from('workout_sessions')
-      .select('id, started_at, total_reps, overall_score')
+      .select('id, ended_at, total_reps, overall_score')
       .eq('user_id', userId)
-      .order('started_at', { ascending: false })
+      .eq('status', 'completed')
+      .not('ended_at', 'is', null)
+      .order('ended_at', { ascending: false })
+      .order('id', { ascending: false })
       .limit(sessionLimit)
       .abortSignal(controller.signal)
       .then(({ data, error }) => {
@@ -42,6 +45,14 @@ export function WorkoutOverview({ userId }: { userId: string }) {
       })
     return () => controller.abort()
   }, [userId, attempt])
+
+  useEffect(() => {
+    function refreshOnReturn() {
+      if (document.visibilityState === 'visible') setAttempt((current) => current + 1)
+    }
+    document.addEventListener('visibilitychange', refreshOnReturn)
+    return () => document.removeEventListener('visibilitychange', refreshOnReturn)
+  }, [])
 
   return <section className="panel workout-overview" aria-labelledby="workout-overview-title">
     <div className="panel-heading">
@@ -70,37 +81,50 @@ function WorkoutResults({ sessions }: { sessions: SessionResult[] }) {
     && session.overall_score >= 0 && session.overall_score <= 100)
   const totalReps = sessions.reduce((total, { total_reps }) => total + total_reps, 0)
   const average = scored.length ? scored.reduce((total, { overall_score }) => total + overall_score, 0) / scored.length : null
-  const points = scored.slice(0, chartLimit).reverse()
-  const delta = scored.length > 1 ? Math.round((scored[0].overall_score - scored[1].overall_score) * 10) / 10 : null
+  const scoresBySession = new Map(scored.map(({ id, overall_score }) => [id, overall_score]))
+  const latest = sessions[0]
+  const latestScore = scoresBySession.get(latest.id)
+  const points = sessions.slice(0, chartLimit).reverse()
+  const delta = latestScore !== undefined && scored.length > 1
+    ? Math.round((latestScore - scored[1].overall_score) * 10) / 10 : null
 
   return <>
     <p className="workout-period">{sessions.length} การฝึกล่าสุด</p>
+    <p className="workout-period">ฝึกล่าสุด <time dateTime={latest.ended_at}>{fullDate.format(new Date(latest.ended_at))}</time>
+      {' · '}{latestScore === undefined ? 'ประเมินคะแนนไม่ได้' : `${scoreFormat.format(latestScore)} / 100`}
+    </p>
     <dl className="workout-metrics">
       <div><dt><CalendarDays size={17} aria-hidden="true" />ครั้งที่ฝึก</dt><dd>{sessions.length}</dd></div>
       <div><dt><Repeat2 size={17} aria-hidden="true" />จำนวน Rep</dt><dd>{scoreFormat.format(totalReps)}</dd></div>
       <div><dt><Activity size={17} aria-hidden="true" />คะแนนเฉลี่ย</dt>
-        <dd>{average === null ? '—' : <>{scoreFormat.format(average)} <small>/ 100</small></>}</dd></div>
+        <dd>{average === null ? '—' : <>{scoreFormat.format(average)} <small>/ 100</small></>}</dd>
+        {scored.length > 0 && scored.length < sessions.length &&
+          <small className="score-sample">จาก {scored.length} ครั้งที่มีคะแนน</small>}</div>
     </dl>
     <div className="workout-trend-heading">
       <h3>แนวโน้มคะแนน</h3>
-      {delta !== null && <span className="score-change">เทียบคะแนนก่อนหน้า {deltaFormat.format(delta)} คะแนน</span>}
+      {delta !== null && <span className="score-change">เทียบครั้งก่อนที่มีคะแนน {deltaFormat.format(delta)} คะแนน</span>}
     </div>
-    {points.length ? <div className="workout-chart">
+    <div className="workout-chart">
       <div className="score-axis" aria-hidden="true"><span>100</span><span>50</span><span>0</span></div>
-      <ol className="score-points" aria-label="คะแนนการฝึก เรียงจากเก่าไปใหม่">
-        {points.map(({ id, started_at, overall_score }) => {
-          const date = new Date(started_at)
-          const score = scoreFormat.format(overall_score)
+      <ol className="score-points" aria-label="การฝึกล่าสุด เรียงจากเก่าไปใหม่">
+        {points.map(({ id, ended_at }) => {
+          const date = new Date(ended_at)
+          const score = scoresBySession.get(id)
+          const label = score === undefined ? 'ประเมินคะแนนไม่ได้' : `${scoreFormat.format(score)} คะแนนจาก 100`
           return <li key={id} className="score-point">
             <Link className="score-plot-link" to={`/history?session=${encodeURIComponent(id)}`}
-              aria-label={`${fullDate.format(date)} · ${score} คะแนนจาก 100`}>
-              <span className="score-bar" style={{ height: `${overall_score}%` }} />
-              <span className="score-number" style={{ bottom: `${overall_score}%` }}>{score}</span>
+              aria-label={`${fullDate.format(date)} · ${label}`}>
+              {score === undefined ? <span className="score-unrated" aria-hidden="true">—</span> : <>
+                <span className="score-bar" style={{ height: `${score}%` }} />
+                <span className="score-number" style={{ bottom: `${score}%` }}>{scoreFormat.format(score)}</span>
+              </>}
             </Link>
-            <time dateTime={started_at}>{shortDate.format(date)}</time>
+            <time dateTime={ended_at}>{shortDate.format(date)}</time>
           </li>
         })}
       </ol>
-    </div> : <p className="workout-message">ยังไม่มีคะแนนรวมในผลการฝึกล่าสุด</p>}
+    </div>
+    {points.some(({ id }) => !scoresBySession.has(id)) && <p className="workout-period">— ประเมินคะแนนไม่ได้</p>}
   </>
 }

@@ -278,6 +278,7 @@ h1, h2, h3, p { margin: 0; }
 .workout-metrics dt svg { flex: none; }
 .workout-metrics dd { margin: 3px 0 0; font-size: clamp(1.15rem, 2vw, 1.65rem); font-weight: 800; overflow-wrap: anywhere; }
 .workout-metrics small { color: var(--muted-foreground); font-size: .72rem; font-weight: 550; white-space: nowrap; }
+.workout-metrics .score-sample { display: block; white-space: normal; }
 .workout-trend-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 8px; }
 .workout-trend-heading h3 { font-size: .96rem; font-weight: 780; }
 .score-change { padding: 3px 8px; border-radius: 99px; background: #f4eeff; color: #5d3d9d; font-size: .76rem; }
@@ -293,6 +294,7 @@ h1, h2, h3, p { margin: 0; }
 .score-bar { position: absolute; inset: auto 0 0; margin-inline: auto; width: min(66%, 44px); min-height: 2px; border-radius: 6px 6px 0 0; background: #a68add; }
 .score-point:last-child .score-bar, .score-plot-link:hover .score-bar, .score-plot-link:focus-visible .score-bar { background: #6b49c5; }
 .score-number { position: absolute; left: 0; width: 100%; padding-bottom: 3px; color: #55358c; font-size: .77rem; font-weight: 750; white-space: nowrap; }
+.score-unrated { position: absolute; inset: auto 0 4px; color: var(--muted-foreground); font-size: .85rem; }
 .score-point time { display: block; margin-top: 3px; overflow: hidden; color: var(--muted-foreground); font-size: .72rem; text-overflow: ellipsis; white-space: nowrap; }
 .exercise-list li + li { border-top: 1px solid var(--border); }
 .exercise-list a { display: flex; align-items: center; gap: 10px; padding: 11px 5px; font-size: .88rem; }
@@ -400,9 +402,24 @@ h1, h2, h3, p { margin: 0; }
 .routine-preparation ol { list-style: decimal; display: grid; gap: 10px; margin: 16px 0; padding-inline-start: 24px; }
 .routine-preparation li::marker { color: #6743a5; font-weight: 800; }
 .routine-preparation li span { display: block; }
+.routine-grid[hidden] { display: none; }
 .routine-grid :is(.panel-heading h3, .routine-tracking h3) { font-size: .98rem; }
 .routine-grid .studio-media-note { display: flex; align-items: center; gap: 5px; }
 .routine-grid .studio-demo-instructions ol { padding-bottom: 12px; }
+.routine-top-heading { align-items: flex-start; }
+.routine-top-heading h1 { flex: 1; min-width: 0; }
+.routine-top-heading .routine-exit { flex: none; margin-inline-start: auto; }
+.routine-pause-control { display: flex; justify-content: center; margin-block: 10px 0; }
+.routine-clip-retry { display: grid; justify-items: center; gap: 8px; margin-block: 8px; text-align: center; }
+@media (max-width: 540px) {
+  .routine-top-heading { gap: 6px; }
+  .routine-top-heading .routine-exit { font-size: .78rem; padding-inline: 7px; }
+}
+.routine-draft { display: grid; justify-items: start; gap: 8px; }
+.resume-routine-list { display: grid; gap: 8px; margin-block: 12px; }
+.resume-routine-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 15px; }
+.resume-routine-card h2 { font-size: 1rem; font-weight: 750; }
+.resume-routine-card p { margin-top: 3px; color: var(--muted-foreground); font-size: .85rem; }
 .routine-feedback {
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   margin-top: 9px; padding: 9px 10px; border: 1px solid var(--border);
@@ -495,6 +512,13 @@ h1, h2, h3, p { margin: 0; }
 }
 .workout-survey-options input:checked + span { border-color: #6742b5; background: #6742b5; color: #fff; }
 .workout-survey-options input:focus-visible + span { outline: 2px solid #6742b5; outline-offset: 2px; }
+.workout-survey-pain { margin-top: 16px; }
+.workout-survey-pain p, .workout-survey-pain-scale { margin: 6px 0; font-size: .87rem; }
+.workout-survey-pain-scale { padding-inline-start: 1.25em; list-style: disc; }
+.workout-survey-pain-scale li + li { margin-top: 3px; }
+.website-satisfaction { max-width: 680px; margin-inline: auto; }
+.website-satisfaction-panel { padding: clamp(14px, 3vw, 24px); }
+.website-satisfaction-panel .workout-survey-form { margin-top: 0; }
 .quick-tips-panel {
   position: fixed; z-index: 40; margin: 0; width: min(336px, calc(100% - 24px));
   padding: 12px 15px; overflow-y: auto; border: 1px solid #dac9f4;
@@ -515,6 +539,15 @@ h1, h2, h3, p { margin: 0; }
 .account-form label { display: grid; gap: 4px; font-size: .9rem; font-weight: 670; }
 input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px; background: #fcfaff; padding: 5px 9px; }
 .profile-overview { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 370px), 1fr)); align-items: start; gap: 16px; width: min(100%, 1120px); }
+.profile-feedback-link {
+  grid-column: 1 / -1;
+  width: min(100%, 280px);
+  min-height: 44px;
+  justify-content: flex-start;
+  border-color: var(--border);
+}
+.profile-feedback-link svg { flex: none; }
+.profile-feedback-link svg:last-child { margin-inline-start: auto; }
 .profile-layout { min-width: 0; }
 .profile-panel { gap: 20px; padding: clamp(18px, 3vw, 30px); }
 .profile-screening-heading, .profile-screening-retry { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
@@ -745,10 +778,12 @@ input, select { min-height: 38px; border: 1px solid #e2d8f1; border-radius: 9px;
   width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--pain-accent);
 }
 .screening-scale input:disabled { opacity: .55; cursor: default; }
-.screening-scale output {
+.screening-scale output, .post-workout-pain-result {
   flex: none; min-width: 64px; padding: 5px 8px; border-radius: 10px;
   background: #f2e9ff; color: #54338e; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums;
 }
+.post-workout-pain-range > span { color: var(--muted-foreground); font-size: .85rem; font-weight: 700; }
+.post-workout-pain-result { display: table; margin: 2px auto 0; }
 .screening-question .screening-scale-title { margin-top: 10px; font-weight: 750; color: var(--foreground); }
 .screening-scale-guide { display: grid; gap: 4px; margin: 7px 0; padding: 0; list-style: none; }
 .screening-scale-guide li { display: grid; gap: 2px; padding: 6px 9px; border: 1px solid transparent; border-radius: 9px; color: var(--muted-foreground); font-size: .82rem; }

@@ -46,7 +46,7 @@ export function summarizeManeevej(rounds: (RoundResult & { roundIndex?: number }
     durationMs: exercises.reduce((sum, exercise) => sum + exercise.durationMs, 0),
   }
 }
-type Session = {
+export type ManeevejSession = {
   phase: 'ready' | 'active' | 'rest' | 'done'
   roundIndex: number
   rounds: RecordedRound[]
@@ -56,9 +56,11 @@ type Action =
   | { type: 'start'; roundIndex: number }
   | { type: 'rest-ended'; roundIndex: number; now: number }
   | { type: 'finish'; roundIndex: number; finishedAt: number; result: RoundResult }
+  | { type: 'restore'; session: ManeevejSession }
+  | { type: 'delay-rest'; roundIndex: number; pausedMs: number }
   | { type: 'restart' }
 
-export const initialSession: Session = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null }
+export const initialSession: ManeevejSession = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null }
 
 export function getRestSeconds(completedRounds: number) {
   if (completedRounds <= 0 || completedRounds >= totalRounds) return 0
@@ -69,9 +71,14 @@ export function getRoundSeconds(clipSeconds: number | null) {
   return clipSeconds !== null && Number.isFinite(clipSeconds) && clipSeconds > 0 ? clipSeconds + 2 : 25
 }
 
-export function routineReducer(state: Session, action: Action): Session {
+export function routineReducer(state: ManeevejSession, action: Action): ManeevejSession {
   if (action.type === 'restart') return initialSession
+  if (action.type === 'restore') return action.session
   if (action.roundIndex !== state.roundIndex) return state
+  if (action.type === 'delay-rest') {
+    return state.phase === 'rest' && state.restUntil !== null
+      ? { ...state, restUntil: state.restUntil + action.pausedMs } : state
+  }
   if (action.type === 'start') {
     return state.phase === 'ready' ? { ...state, phase: 'active', restUntil: null } : state
   }

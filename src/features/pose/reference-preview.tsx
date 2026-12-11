@@ -18,7 +18,7 @@ export function ReferencePreview({ src, exerciseName, videoRef, automatic = fals
       <p role="alert">โหลดคลิปตัวอย่างไม่สำเร็จ</p>
       <Button variant="outline" onClick={() => setFailed(false)}>ลองโหลดคลิปอีกครั้ง</Button>
     </div> : <video ref={videoRef} src={src} aria-label={`คลิปตัวอย่าง ${exerciseName}`} muted={muted}
-      autoPlay={!automatic} loop={loop} playsInline controls={!automatic}
+      autoPlay={!automatic} loop={loop} playsInline controls={!automatic} preload={automatic ? 'auto' : undefined}
       onLoadedMetadata={(event) => onDuration?.(event.currentTarget.duration)}
       onError={() => {
         setFailed(true)

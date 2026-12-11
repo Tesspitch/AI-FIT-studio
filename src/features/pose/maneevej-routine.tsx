@@ -1,5 +1,5 @@
-import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, RotateCcw, ShieldCheck, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
-import { useCallback, useEffect, useReducer, useRef, useState, type Ref } from 'react'
+import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, LogOut, Pause, Play, RotateCcw, ShieldCheck, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { PoseLandmarkerResult } from '@mediapipe/tasks-vision'
 import { Link, useNavigate } from 'react-router-dom'
 import preparationClip from '../../assets/maneevej/get_ready.mp4'
@@ -22,28 +22,39 @@ import { createManeevejFeedback, type ManeevejFeedback } from './maneevej-feedba
 import { useManeevejFeedbackSound, type FeedbackCue } from './maneevej-feedback-sound'
 import { useCamera } from './use-camera'
 import type { ManeevejVariant } from './maneevej-variants'
+import { readRoutineDraft, routineDraftKey, type RoutineDraft, type RoutineRun } from './maneevej-draft'
 
-export function ManeevejRoutine({ variant, onRoutineSaved }: { variant: ManeevejVariant; onRoutineSaved: () => void }) {
+export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
+  variant: ManeevejVariant; userId: string; onRoutineSaved: () => void
+}) {
   const navigate = useNavigate()
+  const draftKey = routineDraftKey(userId, variant.speed)
+  const [draft, setDraft] = useState(() => readRoutineDraft(draftKey))
   const [session, dispatch] = useReducer(routineReducer, initialSession)
-  const [run, setRun] = useState<Pick<ManeevejWorkout, 'id' | 'startedAt'> | null>(null)
+  const [run, setRun] = useState<RoutineRun | null>(null)
   const [confirmExit, setConfirmExit] = useState(false)
+  const [exitError, setExitError] = useState('')
+  const [pausedAt, setPausedAt] = useState<number | null>(null)
+  const pauseTime = useRef<number | null>(null)
   const [clipInfo, setClipInfo] = useState<{ roundIndex: number; duration: number | null } | null>(null)
   const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
   const feedbackSound = useManeevejFeedbackSound()
   const title = useRef<HTMLHeadingElement>(null)
   const firstSetRewardAttempt = useRef<string | null>(null)
   const clipRef = useRef<HTMLVideoElement>(null)
+  const clipAttempt = useRef(0)
   const { roundIndex } = session
   const { exerciseIndex, setNumber } = getRoutineStep(roundIndex)
   const exercise = maneevejExercises[exerciseIndex]
-  const clip = exercise && variant.clips[exercise.id]
-  const clipDuration = !clip ? null : clipInfo?.roundIndex === roundIndex ? clipInfo.duration : undefined
   const active = session.phase === 'active'
   const preparing = session.phase === 'ready'
   const resting = session.phase === 'rest'
   const done = session.phase === 'done'
   const lastStep = roundIndex === totalRounds - 1
+  const previewRound = preparing && draft ? draft.session.roundIndex : roundIndex
+  const previewExercise = maneevejExercises[getRoutineStep(previewRound).exerciseIndex]
+  const clip = variant.clips[previewExercise.id]
+  const clipDuration = !clip ? null : clipInfo?.roundIndex === roundIndex ? clipInfo.duration : undefined
 
   useEffect(() => {
     title.current?.focus()
@@ -57,29 +68,45 @@ export function ManeevejRoutine({ variant, onRoutineSaved }: { variant: Maneevej
   }, [run, session.rounds])
 
   function registerClipDuration(duration: number | null) {
-    setClipInfo({ roundIndex, duration })
+    setClipInfo({ roundIndex: previewRound, duration })
   }
 
-  const playRoundClip = useCallback(() => {
+  const playRoundClip = useCallback(async (restart: boolean) => {
     const video = clipRef.current
-    if (!video) return
-    video.currentTime = 0
-    void video.play().catch((error: unknown) => {
-      if (clipRef.current !== video || !(error instanceof DOMException) || error.name !== 'NotAllowedError') return
+    if (!video || pauseTime.current !== null) return null
+    if (!restart && video.ended) return { duration: video.duration }
+    const attempt = ++clipAttempt.current
+
+    function isCurrent() {
+      return clipAttempt.current === attempt && clipRef.current === video && pauseTime.current === null
+    }
+
+    if (restart && video.readyState > 0) video.currentTime = 0
+    try {
+      await video.play()
+    } catch (error) {
+      if (!isCurrent() || video.muted || video.error ||
+        !(error instanceof DOMException) || error.name !== 'NotAllowedError') return null
       video.muted = true
-      setBlockedSoundRound(roundIndex)
-      void video.play().catch(() => {})
-    })
+      try {
+        await video.play()
+      } catch {
+        return null
+      }
+    }
+    if (!isCurrent()) return null
+    setBlockedSoundRound(video.muted ? roundIndex : null)
+    return { duration: video.duration }
   }, [roundIndex])
 
   function enableClipSound() {
     const video = clipRef.current
-    if (!video || video.ended) return
+    if (!video || video.ended || pauseTime.current !== null) return
     video.muted = false
     void video.play().then(() => {
       if (clipRef.current === video) setBlockedSoundRound(null)
     }).catch(() => {
-      if (clipRef.current === video) {
+      if (clipRef.current === video && pauseTime.current === null) {
         video.muted = true
         void video.play().catch(() => {})
       }
@@ -87,26 +114,91 @@ export function ManeevejRoutine({ variant, onRoutineSaved }: { variant: Maneevej
   }
 
   const finishRound = useCallback((result: RoundResult) => {
+    if (pauseTime.current !== null) return
     dispatch({ type: 'finish', roundIndex, finishedAt: Date.now(), result })
   }, [roundIndex])
 
   const finishRest = useCallback(() => {
+    if (pauseTime.current !== null) return
     dispatch({ type: 'rest-ended', roundIndex, now: Date.now() })
   }, [roundIndex])
 
   function startRoutine() {
     if (feedbackSound.enabled) feedbackSound.prepare()
-    setClipInfo(null)
     setBlockedSoundRound(null)
     setRun({ id: crypto.randomUUID(), startedAt: Date.now() })
     dispatch({ type: 'start', roundIndex })
   }
 
+  function pauseRoutine() {
+    if (pauseTime.current !== null) return
+    const now = Date.now()
+    pauseTime.current = now
+    clipAttempt.current++
+    clipRef.current?.pause()
+    setPausedAt(now)
+  }
+
+  function resumeRoutine() {
+    const previous = pauseTime.current
+    if (previous === null) return
+    if (feedbackSound.enabled) feedbackSound.prepare()
+    if (resting) dispatch({ type: 'delay-rest', roundIndex, pausedMs: Math.max(0, Date.now() - previous) })
+    pauseTime.current = null
+    setPausedAt(null)
+  }
+
+  function resumeDraft(saved: RoutineDraft) {
+    if (feedbackSound.enabled) feedbackSound.prepare()
+    setRun(saved.run)
+    setDraft(null)
+    dispatch({ type: 'restore', session: {
+      ...saved.session,
+      restUntil: saved.session.phase === 'rest' ? Date.now() + saved.restRemainingMs : null,
+    } })
+  }
+
+  function requestExit() {
+    if (!run || (!active && !resting)) {
+      navigate('/studio')
+      return
+    }
+    pauseRoutine()
+    setExitError('')
+    setConfirmExit(true)
+  }
+
+  function exitRoutine() {
+    if (!run) return
+    const restRemainingMs = session.restUntil === null ? 0 : Math.max(0, session.restUntil - (pauseTime.current ?? Date.now()))
+    try {
+      const checkpoint: RoutineDraft = { run, session, restRemainingMs }
+      sessionStorage.setItem(draftKey, JSON.stringify(checkpoint))
+    } catch {
+      setExitError('บันทึกชุดฝึกที่ค้างไว้ไม่ได้ คุณสามารถปิดหน้าต่างนี้แล้วกดฝึกต่อได้')
+      return
+    }
+    navigate('/studio')
+  }
+
+  useEffect(() => {
+    if (!done) return
+    try { sessionStorage.removeItem(draftKey) }
+    catch { /* The finished workout can still be saved. */ }
+  }, [done, draftKey])
+
+  const pauseControl = <Button variant={pausedAt === null ? 'outline' : 'primary'}
+    onClick={pausedAt === null ? pauseRoutine : resumeRoutine}>
+    {pausedAt === null ? <><Pause size={17} aria-hidden="true" />พักชั่วคราว</> : <><Play size={17} aria-hidden="true" />ฝึกต่อ</>}
+  </Button>
+
   return <>
-    <div className="page-heading back-heading studio-heading">
-      <BackButton label="กลับไปเลือกท่า" onClick={() => !done && (active || roundIndex > 0)
-        ? setConfirmExit(true) : navigate('/studio')} />
+    <div className="page-heading back-heading studio-heading routine-top-heading">
+      <BackButton label="กลับไปเลือกท่า" onClick={requestExit} />
       <h1>{variant.name}</h1>
+      {(active || resting) && <Button className="routine-exit" variant="ghost" onClick={requestExit}>
+        <LogOut size={17} aria-hidden="true" />ออกจากชุดฝึก
+      </Button>}
     </div>
     <ol className="routine-progress" aria-label="ลำดับท่าในเซ็ต">
       {maneevejExercises.map(({ id, name }, index) => <li key={id} aria-current={!done && index === exerciseIndex ? 'step' : undefined}
@@ -133,22 +225,28 @@ export function ManeevejRoutine({ variant, onRoutineSaved }: { variant: Maneevej
         <li><strong>ตั้งกล้องไว้ด้านหน้า</strong><span>ให้เห็นไหล่ สะโพก และแขนทั้งสองข้างตลอดการฝึก</span></li>
         <li><strong>เตรียมตัวทำตามคลิป</strong><span>กดเริ่มและอนุญาตให้ใช้กล้องเมื่อเบราว์เซอร์ถาม คลิปจะเล่นจากต้นพร้อมตัวจับเวลาเมื่อกล้องพร้อม</span></li>
       </ol>
-      <Button onClick={startRoutine}><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>
+      {draft ? <div className="routine-draft">
+        <p>ชุดที่ค้างไว้ · {maneevejExercises[getRoutineStep(draft.session.roundIndex).exerciseIndex].name} · เซ็ต {getRoutineStep(draft.session.roundIndex).setNumber}/{setsPerRoutine}</p>
+        <Button onClick={() => resumeDraft(draft)}><Play size={18} aria-hidden="true" />ฝึกต่อจากที่ค้างไว้</Button>
+      </div> : <Button onClick={startRoutine}><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>}
     </section> : resting && session.restUntil !== null
       ? <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
-        setNumber={setNumber} betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest} />
-      : active ? <div className="studio-grid routine-grid">
-      <RoutineReference key={`clip-${roundIndex}`} exercise={exercise} src={clip} videoRef={clipRef}
-        onDuration={registerClipDuration} onEnableSound={blockedSoundRound === roundIndex ? enableClipSound : undefined} />
-      <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
-        clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
-        lastStep={lastStep} soundEnabled={feedbackSound.enabled} onToggleSound={feedbackSound.toggle}
-        playFeedbackSound={feedbackSound.play} />
-    </div> : run && <RoutineSummary run={run} rounds={session.rounds} onRoutineSaved={onRoutineSaved}
+        setNumber={setNumber} betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
+        pausedAt={pausedAt} pauseControl={pauseControl} />
+      : done && run && <RoutineSummary run={run} rounds={session.rounds} onRoutineSaved={onRoutineSaved}
       onRestart={() => dispatch({ type: 'restart' })} />}
+    {!done && <div className="studio-grid routine-grid" hidden={!active}>
+      <RoutineReference key={`clip-${previewRound}`} exercise={previewExercise} src={clip} videoRef={clipRef}
+        onDuration={registerClipDuration} onEnableSound={pausedAt === null && blockedSoundRound === roundIndex ? enableClipSound : undefined} />
+      {active && <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
+        clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
+        pausedAt={pausedAt} lastStep={lastStep} soundEnabled={feedbackSound.enabled} onToggleSound={feedbackSound.toggle}
+        playFeedbackSound={feedbackSound.play} pauseControl={pauseControl} />}
+    </div>}
     {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
-      description="หากออกตอนนี้ คุณจะต้องเริ่มชุดใหม่" confirmLabel="ออกจากชุดฝึก" pendingLabel="กำลังออก"
-      pending={false} onCancel={() => setConfirmExit(false)} onConfirm={() => navigate('/studio')} />}
+      description="จะเก็บท่าที่ทำเสร็จแล้วไว้ในแท็บนี้ คุณกลับมาฝึกต่อจากท่าที่ค้างผ่านปุ่มบนหน้าภาพรวมได้"
+      confirmLabel="เก็บไว้แล้วออก" pendingLabel="กำลังออก"
+      pending={false} error={exitError} onCancel={() => setConfirmExit(false)} onConfirm={exitRoutine} />}
   </>
 }
 
@@ -272,7 +370,7 @@ function useCountdown(deadline: number | null, onEnd: () => void) {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExercise, titleRef, onEnd }: {
+function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExercise, titleRef, onEnd, pausedAt, pauseControl }: {
   restUntil: number
   restSeconds: number
   setNumber: number
@@ -280,8 +378,11 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
   nextExercise: string
   titleRef: Ref<HTMLHeadingElement>
   onEnd: () => void
+  pausedAt: number | null
+  pauseControl: ReactNode
 }) {
-  const remaining = useCountdown(restUntil, onEnd) ?? 0
+  const running = useCountdown(pausedAt === null ? restUntil : null, onEnd)
+  const remaining = pausedAt === null ? running ?? 0 : Math.max(0, Math.ceil((restUntil - pausedAt) / 1000))
   return <section className="panel routine-rest-countdown" aria-labelledby="routine-rest-title">
     <h2 id="routine-rest-title" ref={titleRef} tabIndex={-1}>{betweenSets ? `พักก่อนเซ็ตที่ ${setNumber}` : 'พักก่อนท่าถัดไป'}</h2>
     <p className="routine-timer" role="timer" aria-label="เวลาพักที่เหลือ">{remaining}<small>วินาที</small></p>
@@ -290,47 +391,52 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
       ? 'พักแขนสักครู่ จิบน้ำได้ถ้าต้องการ'
       : 'ปล่อยแขนลง ผ่อนหัวไหล่ และหายใจตามปกติ'}</p>
     <p className="routine-rest-next"><strong>ถัดไป {nextExercise} · เซ็ต {setNumber}/{setsPerRoutine}</strong>
-      <span>เริ่มอัตโนมัติเมื่อหมดเวลาพัก</span>
+      <span>{pausedAt === null ? 'เริ่มอัตโนมัติเมื่อหมดเวลาพัก' : 'กดฝึกต่อเพื่อให้เวลาพักเดินต่อ'}</span>
     </p>
+    <div className="routine-pause-control">{pauseControl}</div>
   </section>
 }
 
-function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, lastStep, soundEnabled, onToggleSound, playFeedbackSound }: {
+function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, pausedAt, lastStep, soundEnabled, onToggleSound, playFeedbackSound, pauseControl }: {
   exercise: ManeevejExercise
   setNumber: number
   clipDuration: number | null | undefined
-  onBegin: () => void
+  onBegin: (restart: boolean) => Promise<{ duration: number } | null>
   onFinish: (result: RoundResult) => void
+  pausedAt: number | null
   lastStep: boolean
   soundEnabled: boolean
   onToggleSound: () => void
   playFeedbackSound: (cue: FeedbackCue) => void
+  pauseControl: ReactNode
 }) {
   const tracker = useRef(createManeevejTracker())
-  const [trackFeedback] = useState(createManeevejFeedback)
+  const trackFeedback = useRef(createManeevejFeedback())
   const [feedback, setFeedback] = useState<ManeevejFeedback>()
   const displayed = useRef<ManeevejFeedback | undefined>(undefined)
   const sounded = useRef(new Set<string>())
-  const [roundClock, setRoundClock] = useState<{ deadline: number; durationMs: number } | null>(null)
-  const [clipTimedOut, setClipTimedOut] = useState(false)
-  const started = useRef(false)
+  const [roundClock, setRoundClock] = useState<{
+    durationMs: number; deadline: number | null; remainingMs: number
+  } | null>(null)
+  const [needsPlayback, setNeedsPlayback] = useState(false)
+  const startingPlayback = useRef<symbol | null>(null)
   const finished = useRef(false)
   const [filterPose] = useState(createManeevejFilter)
   const finish = useCallback(() => {
-    if (finished.current || !roundClock) return
+    if (finished.current || !roundClock || roundClock.deadline === null || pausedAt !== null) return
     const { left, right, bestPhases, stage, visibleMs } = tracker.current
     const elapsedMs = roundClock.durationMs
     const quality = measureRoundQuality(exercise, bestPhases, stage > 0)
     const score = getRoundScore(quality, visibleMs, elapsedMs)
     finished.current = true
     onFinish({ left, right, score, elapsedMs, quality: score === null ? null : quality })
-  }, [exercise, onFinish, roundClock])
+  }, [exercise, onFinish, pausedAt, roundClock])
 
   const camera = useCamera(useCallback((result: PoseLandmarkerResult | null, timestamp: number) => {
-    if (finished.current || !started.current || tracker.current.reps > 0) return
+    if (finished.current || roundClock?.deadline == null || pausedAt !== null || tracker.current.reps > 0) return
     const state = tracker.current
     const pose = result ? measureManeevej(result.landmarks[0] ?? [], result.worldLandmarks[0] ?? []) : null
-    const next = trackFeedback(updateManeevej(exercise.id, state, filterPose(pose, timestamp), timestamp), timestamp)
+    const next = trackFeedback.current(updateManeevej(exercise.id, state, filterPose(pose, timestamp), timestamp), timestamp)
     if (!next || next === displayed.current) return
     displayed.current = next
     setFeedback(next)
@@ -340,44 +446,75 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
     const soundKey = `${cue}:${next.stage}:${next.message ?? ''}`
     if (sounded.current.has(soundKey)) return
     sounded.current.add(soundKey)
-    if (roundClock && roundClock.deadline - Date.now() > 3000) playFeedbackSound(cue)
-  }, [exercise.id, filterPose, playFeedbackSound, roundClock, trackFeedback]))
+    if (roundClock.deadline - Date.now() > 3000) playFeedbackSound(cue)
+  }, [exercise.id, filterPose, pausedAt, playFeedbackSound, roundClock]))
   const startCamera = camera.start
+  const stopCamera = camera.stop
   const live = camera.status === 'live'
-  const preview = live || camera.status === 'loading'
-  const waitingForClip = clipDuration === undefined && !clipTimedOut
+  const preview = pausedAt === null && (live || camera.status === 'loading')
 
   useEffect(() => {
-    startCamera()
-  }, [startCamera])
+    if (pausedAt === null) {
+      startCamera()
+      return
+    }
+    const now = pausedAt
+    startingPlayback.current = null
+    setNeedsPlayback(false)
+    setRoundClock((clock) => clock?.deadline != null
+      ? { ...clock, deadline: null, remainingMs: Math.max(0, clock.deadline - now) } : clock)
+    Object.assign(tracker.current, { timestamp: null, lastVisibleAt: null, stableSince: null, candidate: null, tracking: false })
+    filterPose(null, performance.now())
+    if (tracker.current.reps === 0) {
+      trackFeedback.current = createManeevejFeedback()
+      displayed.current = undefined
+      setFeedback(undefined)
+    }
+    stopCamera()
+  }, [filterPose, pausedAt, startCamera, stopCamera])
 
+  const canStart = pausedAt === null && roundClock?.deadline == null &&
+    (live || (roundClock === null && camera.status === 'error'))
+  const beginPlayback = useCallback(async () => {
+    if (!canStart || startingPlayback.current) return
+    const request = Symbol()
+    startingPlayback.current = request
+    const playback = clipDuration === null ? null : await onBegin(roundClock === null)
+    if (startingPlayback.current !== request) return
+    startingPlayback.current = null
+    if (clipDuration !== null && !playback) {
+      setNeedsPlayback(true)
+      return
+    }
+    setNeedsPlayback(false)
+    const durationMs = roundClock?.durationMs ?? Math.round(getRoundSeconds(playback?.duration ?? clipDuration ?? null) * 1000)
+    const remainingMs = roundClock?.remainingMs ?? durationMs
+    setRoundClock({ deadline: Date.now() + remainingMs, durationMs, remainingMs })
+  }, [canStart, clipDuration, onBegin, roundClock])
+
+  useEffect(() => () => { startingPlayback.current = null }, [])
   useEffect(() => {
-    if (clipDuration !== undefined) return
-    const timer = window.setTimeout(() => setClipTimedOut(true), 5000)
-    return () => window.clearTimeout(timer)
-  }, [clipDuration])
+    if (!needsPlayback || clipDuration === null) void beginPlayback()
+  }, [beginPlayback, clipDuration, needsPlayback])
 
-  useEffect(() => {
-    if (started.current || waitingForClip || (!live && camera.status !== 'error')) return
-    const durationMs = Math.round(getRoundSeconds(clipDuration ?? null) * 1000)
-    started.current = true
-    setRoundClock({ deadline: Date.now() + durationMs, durationMs })
-    onBegin()
-  }, [camera.status, clipDuration, live, onBegin, waitingForClip])
+  const running = useCountdown(pausedAt === null ? roundClock?.deadline ?? null : null, finish)
+  const frozenMs = roundClock?.deadline != null && pausedAt !== null
+    ? Math.max(0, roundClock.deadline - pausedAt) : roundClock?.remainingMs
+  const frozen = pausedAt !== null || roundClock?.deadline === null
+  const remaining = frozen && frozenMs !== undefined ? Math.ceil(frozenMs / 1000) : running
+  const endingSoon = !frozen && remaining !== null && remaining > 0 && remaining <= 3
 
-  const remaining = useCountdown(roundClock?.deadline ?? null, finish)
-  const endingSoon = remaining !== null && remaining > 0 && remaining <= 3
-
-  const cameraMessage = camera.status === 'error' ? 'เปิดกล้องหรือระบบติดตามไม่สำเร็จ'
+  const cameraMessage = pausedAt !== null ? 'พักชั่วคราว'
+    : camera.status === 'error' ? 'เปิดกล้องหรือระบบติดตามไม่สำเร็จ'
     : camera.status === 'loading' ? 'กำลังโหลดระบบตรวจจับท่าทาง'
     : !live ? 'กำลังเตรียมกล้อง'
-    : 'กำลังเตรียมคลิป'
+    : 'กำลังโหลดคลิปตัวอย่าง'
 
   return <>
     <section className="panel camera-panel studio-camera-panel" aria-labelledby="routine-camera-title">
       <div className="panel-heading">
         <h3 id="routine-camera-title">ภาพจากกล้อง</h3>
-        <span className={live ? 'camera-badge camera-badge-live' : 'camera-badge'}><span />{live ? 'เปิดอยู่' : camera.enabled ? 'กำลังเปิด' : 'ปิดอยู่'}</span>
+        <span className={live && pausedAt === null ? 'camera-badge camera-badge-live' : 'camera-badge'}><span />{pausedAt !== null ? 'พักอยู่' : live ? 'เปิดอยู่' : camera.enabled ? 'กำลังเปิด' : 'ปิดอยู่'}</span>
       </div>
       <div className={preview ? 'studio-media-frame camera-frame camera-frame-live' : 'studio-media-frame camera-frame'}>
         <video ref={camera.videoRef} playsInline muted autoPlay hidden={!preview} aria-label="ภาพจากกล้อง" />
@@ -400,9 +537,14 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
           <span className="sr-only" role="status">{lastStep ? 'ใกล้จบชุดฝึก' : 'ใกล้ถึงช่วงพัก'}</span>
         </>}
       </div>
-      {live && roundClock && <RoutineFeedback exercise={exercise} feedback={feedback}
+      <div className="routine-pause-control">{pauseControl}</div>
+      {needsPlayback && canStart && <div className="routine-clip-retry">
+        <p role="status">กดเล่นคลิปเพื่อให้เวลาฝึกเริ่มเดิน</p>
+        <Button onClick={() => void beginPlayback()}><Play size={17} aria-hidden="true" />เล่นคลิปตัวอย่าง</Button>
+      </div>}
+      {live && !frozen && roundClock && <RoutineFeedback exercise={exercise} feedback={feedback}
         soundEnabled={soundEnabled} onToggleSound={onToggleSound} />}
-      {live && !roundClock && <p className="routine-feedback-wait" role="status">{cameraMessage}</p>}
+      {preview && !roundClock && !needsPlayback && <p className="routine-feedback-wait" role="status">{cameraMessage}</p>}
       {camera.error && <p className="notice notice-error" role="alert">{camera.error}</p>}
       {camera.status === 'error' && <div className="studio-workout-actions">
         <Button variant="outline" onClick={startCamera}>ลองเปิดกล้องอีกครั้ง</Button>
@@ -413,7 +555,7 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, l
         <span className="tile tile-mint"><Focus size={17} aria-hidden="true" /></span>
         <div>
           <h3>การฝึกอัตโนมัติ</h3>
-          <p>หมดเวลาแล้วระบบจะไปต่ออัตโนมัติ</p>
+          <p>{pausedAt === null ? 'หมดเวลาแล้วระบบจะไปต่ออัตโนมัติ' : 'กดฝึกต่อเมื่อต้องการกลับมา'}</p>
         </div>
       </section>
       <p className="privacy-note"><ShieldCheck size={17} aria-hidden="true" />ภาพจากกล้องประมวลผลบนอุปกรณ์ของคุณ</p>

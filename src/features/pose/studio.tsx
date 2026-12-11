@@ -25,11 +25,11 @@ type WorkoutStatus =
   | { phase: 'idle' | 'active' }
   | { phase: 'saving' | 'failed' | 'saved'; workout: CompletedDemoWorkout }
 
-export function Studio({ catalog, onRoutineSaved }: { catalog: ReturnType<typeof useExercises>; onRoutineSaved: () => void }) {
+export function Studio({ catalog, userId, onRoutineSaved }: { catalog: ReturnType<typeof useExercises>; userId: string; onRoutineSaved: () => void }) {
   const [params] = useSearchParams()
   if (params.get('routine') === 'maneevej') {
     const variant = params.get('speed') === 'fast' ? maneevejVariants.fast : maneevejVariants.slow
-    return <ManeevejRoutine key={variant.speed} variant={variant} onRoutineSaved={onRoutineSaved} />
+    return <ManeevejRoutine key={userId + ':' + variant.speed} userId={userId} variant={variant} onRoutineSaved={onRoutineSaved} />
   }
   const selectedId = params.get('exercise')
   const isDemo = selectedId === shoulderRaiseDemo.id

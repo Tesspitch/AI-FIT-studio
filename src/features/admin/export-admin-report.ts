@@ -69,15 +69,18 @@ export async function downloadAdminReport(signal: AbortSignal) {
     ...participantHeaders, 'รหัสการฝึก', 'เริ่มฝึกเมื่อ (UTC)', 'เวลาฝึก (วินาที)', 'คะแนนรวม (%)',
   ], [...participantWidths, 39, 24])
   const exercises = sheet('คะแนนรายท่า', [...participantHeaders, 'รหัสการฝึก', 'ท่า', 'คะแนน (%)'], [...participantWidths, 39, 33])
-  const surveys = sheet('แบบประเมินหลังฝึก', [
+  const surveys = sheet('ความพึงพอใจเว็บไซต์', [
     ...participantHeaders, 'ส่งเมื่อ (UTC)', ...satisfactionQuestions.map(([, question]) => question),
   ], [...participantWidths, 24, 45, 40, 45, 46, 46])
+  const pain = sheet('ความปวดหลังฝึก', [
+    ...participantHeaders, 'ส่งเมื่อ (UTC)', 'คะแนนความปวดหลังฝึก (0–10)',
+  ], [...participantWidths, 24, 32])
   for (let start = 0; start < users.length; start += 4) {
     signal.throwIfAborted()
     const batch = users.slice(start, start + 4)
     const reports = await Promise.all(batch.map((user) => fetchUserReport(user.id, signal)))
     for (const [i, user] of batch.entries()) {
-      const { profile, screening, survey, workouts: sessions } = reports[i]
+      const { profile, screening, survey, post_workout_pain: painAnswer, workouts: sessions } = reports[i]
       const gender = profile.gender ? genderLabels[profile.gender] : null
       const participant = [user.id, profile.display_name || user.username, profile.age, gender, screening?.occupation ?? null]
       profiles.data.push([
@@ -91,7 +94,10 @@ export async function downloadAdminReport(signal: AbortSignal) {
         labelFor(painDurations, screening.pain_duration), screening.pain_score, labelFor(dailyImpacts, screening.daily_impact),
         ...activity.map(([field, item]) => labelFor(item.options, screening[field])),
       ])
-      if (survey) surveys.data.push([...participant, date(survey.completed_at), ...satisfactionQuestions.map(([key]) => survey[key])])
+      if (survey) surveys.data.push([
+        ...participant, date(survey.completed_at), ...satisfactionQuestions.map(([key]) => survey[key]),
+      ])
+      if (painAnswer) pain.data.push([...participant, date(painAnswer.completed_at), painAnswer.score])
       for (const session of sessions) {
         workouts.data.push([...participant, session.id, date(session.started_at), session.duration_seconds, session.score])
         for (const exercise of session.exercises) exercises.data.push([...participant, session.id, exercise.name, exercise.score])
@@ -99,7 +105,7 @@ export async function downloadAdminReport(signal: AbortSignal) {
     }
   }
 
-  const blob = await writeXlsxFile([profiles, screenings, workouts, exercises, surveys]).toBlob()
+  const blob = await writeXlsxFile([profiles, screenings, workouts, exercises, surveys, pain]).toBlob()
   signal.throwIfAborted()
   const url = URL.createObjectURL(blob)
   const link = document.createElement('a')

@@ -1,5 +1,5 @@
 import { FunctionsHttpError, isAuthError, type Session, type User } from '@supabase/supabase-js'
-import { Activity, CalendarDays, ChevronRight, Clock3, Dumbbell, LogIn, LogOut, Mars, Pencil, Repeat2, UserRound, UserRoundPlus, Venus } from 'lucide-react'
+import { Activity, CalendarDays, ChevronRight, ClipboardList, Clock3, Dumbbell, LogIn, LogOut, Mars, Pencil, Repeat2, UserRound, UserRoundPlus, Venus } from 'lucide-react'
 import { useEffect, useRef, useState, type FormEvent, type ReactNode, type Ref } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import googleLogo from '../../assets/google-g.png'
@@ -19,6 +19,7 @@ import {
   isManeevejSession, matchesHistoryExercise, orderedRoutineExercises, orderHistoryRows, parseHistorySort,
   type HistorySession, type HistorySort,
 } from '../workout/history-rows'
+import { websiteSatisfactionLabel } from '../workout/workout-satisfaction'
 
 function accountReturnUrl() {
   return new URL('/', window.location.origin).href
@@ -76,10 +77,20 @@ export function useAccount() {
 
 export function Account({ user, profileState }: { user: User; profileState: ProfileState }) {
   return <>
-    <div className="page-heading"><h1>โปรไฟล์</h1><p>จัดการบัญชีและข้อมูลส่วนตัวของคุณ</p></div>
+    <div className="page-heading">
+      <h1>โปรไฟล์</h1>
+      <p>จัดการบัญชีและข้อมูลส่วนตัวของคุณ</p>
+    </div>
     <div className="profile-overview" key={user.id}>
       <Profile user={user} profileState={profileState} />
       <ProfileScreening userId={user.id} />
+      <Button asChild variant="ghost" className="profile-feedback-link">
+        <Link to="/feedback">
+          <ClipboardList size={17} aria-hidden="true" />
+          {websiteSatisfactionLabel}
+          <ChevronRight size={16} aria-hidden="true" />
+        </Link>
+      </Button>
     </div>
   </>
 }

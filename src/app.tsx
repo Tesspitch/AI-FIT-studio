@@ -1,6 +1,6 @@
 import {
   CalendarDays, Camera, ChevronRight, CircleHelp, ClipboardList,
-  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, ShieldCheck, Sprout, Users,
+  Droplets, Dumbbell, Focus, House, Layers, PanelLeftClose, PanelLeftOpen, Play, ShieldCheck, Sprout, Users,
 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { Link, NavLink, Navigate, Route, Routes, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
@@ -18,9 +18,13 @@ import { ShareWorkoutComposer } from './features/community/workout-share'
 import { Studio } from './features/pose/studio'
 import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejVariants } from './features/pose/maneevej-variants'
+import { readRoutineDraft, routineDraftKey } from './features/pose/maneevej-draft'
+import { maneevejExercises } from './features/pose/maneevej'
+import { getRoutineStep, setsPerRoutine } from './features/pose/maneevej-session'
 import { WorkoutOverview } from './features/workout/workout-overview'
 import { DashboardMascot } from './features/workout/dashboard-mascot'
-import { useWorkoutSatisfaction } from './features/workout/workout-satisfaction'
+import { WebsiteSatisfaction, websiteSatisfactionLabel } from './features/workout/workout-satisfaction'
+import { useWorkoutPainAssessment } from './features/workout/workout-pain-assessment'
 import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
@@ -161,12 +165,12 @@ function Workspace({ pathname, user, profileState }: {
       return false
     }
   })
-  const pageLabel = (pathname === '/profile' ? 'โปรไฟล์' : pages.find(({ path }) => path === pathname
+  const pageLabel = (pathname === '/profile' ? 'โปรไฟล์' : pathname === '/feedback' ? websiteSatisfactionLabel : pages.find(({ path }) => path === pathname
     || (path === '/community' && pathname.startsWith('/community/')))?.label) ?? 'รายละเอียดท่า'
   const catalog = useExercises()
   const tips = useQuickTips(user.id, pathname)
   const gardenCheckIn = useGardenCheckIn()
-  const satisfaction = useWorkoutSatisfaction()
+  const painAssessment = useWorkoutPainAssessment()
   const [params, setParams] = useSearchParams()
   const shareId = ['/history', '/studio'].includes(pathname.replace(/\/$/, '')) ? params.get('share') : null
   const displayName = profileState.profile?.display_name?.trim()
@@ -210,7 +214,8 @@ function Workspace({ pathname, user, profileState }: {
         ? 'main-content route-enter studio-content' : 'main-content route-enter'}>
         {(gardenCheckIn.checkedIn || pathname === '/') && <Routes>
           <Route path="/" element={<Dashboard catalog={catalog} userId={user.id} onShowTips={tips.open} />} />
-          <Route path="/studio" element={<Studio catalog={catalog} onRoutineSaved={satisfaction.onRoutineSaved} />} />
+          <Route path="/studio" element={<Studio catalog={catalog} userId={user.id} onRoutineSaved={painAssessment.onRoutineSaved} />} />
+          <Route path="/feedback" element={<WebsiteSatisfaction />} />
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
           <Route path="/garden" element={<GardenPage onGardenChange={gardenCheckIn.setGarden} />} />
@@ -224,14 +229,14 @@ function Workspace({ pathname, user, profileState }: {
         <OfficeGardenShortcut garden={gardenCheckIn.garden} message={gardenCheckIn.message} />}
     </div>
     {gardenCheckIn.dialog}
-    {gardenCheckIn.checkedIn && satisfaction.dialog}
-    {gardenCheckIn.checkedIn && !satisfaction.blocking && !satisfaction.checking && shareId &&
+    {gardenCheckIn.checkedIn && painAssessment.dialog}
+    {gardenCheckIn.checkedIn && !painAssessment.blocking && !painAssessment.checking && shareId &&
       <ShareWorkoutComposer key={shareId} sessionId={shareId} onClose={() => {
         const next = new URLSearchParams(params)
         next.delete('share')
         setParams(next, { replace: true })
       }} />}
-    {tips.visible && gardenCheckIn.checkedIn && !satisfaction.blocking && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
+    {tips.visible && gardenCheckIn.checkedIn && !painAssessment.blocking && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
   </div>
 }
 
@@ -258,6 +263,7 @@ function Dashboard({ catalog, userId, onShowTips }: {
         </Button>
       </div>
     </section>
+    <ResumeRoutineShortcuts userId={userId} />
     <WorkoutOverview userId={userId} />
     <OfficeSyndromeGuide />
     <div className="dashboard-grid">
@@ -294,6 +300,29 @@ function Dashboard({ catalog, userId, onShowTips }: {
       </section>
     </div>
   </>
+}
+
+function ResumeRoutineShortcuts({ userId }: { userId: string }) {
+  const [drafts] = useState(() => Object.values(maneevejVariants).flatMap((variant) => {
+    const draft = readRoutineDraft(routineDraftKey(userId, variant.speed))
+    return draft ? [{ variant, draft }] : []
+  }))
+  if (drafts.length === 0) return null
+
+  return <section className="resume-routine-list" aria-label="ชุดฝึกที่ค้างไว้">
+    {drafts.map(({ variant, draft }) => {
+      const { exerciseIndex, setNumber } = getRoutineStep(draft.session.roundIndex)
+      return <div key={variant.speed} className="panel resume-routine-card">
+        <div>
+          <h2>{variant.name}</h2>
+          <p>{draft.session.phase === 'rest' ? 'ถัดไป ' : ''}{maneevejExercises[exerciseIndex].name} · เซ็ต {setNumber}/{setsPerRoutine}</p>
+        </div>
+        <Button asChild>
+          <Link to={variant.url} aria-label={`ออกกำลังกายต่อ · ${variant.name}`}><Play size={17} aria-hidden="true" />ออกกำลังกายต่อ</Link>
+        </Button>
+      </div>
+    })}
+  </section>
 }
 
 function GardenPage({ onGardenChange }: { onGardenChange: (garden: Garden) => void }) {

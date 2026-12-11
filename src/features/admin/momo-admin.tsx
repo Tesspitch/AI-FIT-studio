@@ -7,6 +7,7 @@ import { SignOutButton } from '../account/account'
 import { genderLabels } from '../account/personal-profile'
 import { ScreeningDetails } from '../account/profile-screening'
 import { satisfactionQuestions } from '../workout/workout-satisfaction'
+import { getPainRating } from '../onboarding/screening'
 import { CommunityModeration } from '../community/community-moderation'
 import { userPageSize, workoutPageSize, type AdminUser, type Report } from './admin-report-data'
 
@@ -186,11 +187,17 @@ function AdminUserReport({ user, onBack }: { user: AdminUser; onBack: () => void
           </ul> : <p>ยังไม่มีการฝึกที่บันทึก</p>}
           <Pagination page={page} hasNext={report.workouts.length > workoutPageSize} onPage={setPage} />
         </section>
-        <section className="panel admin-panel"><h3>แบบประเมินหลังฝึก</h3>
+        <section className="panel admin-panel"><h3>ความพึงพอใจเว็บไซต์</h3>
           {report.survey ? <><p>ส่งเมื่อ {dateFormat.format(new Date(report.survey.completed_at))}</p>
             <dl className="admin-survey">{satisfactionQuestions.map(([key, question]) => <div key={key}>
               <dt>{question}</dt><dd>{report.survey?.[key]} / 5</dd>
             </div>)}</dl></> : <p>ยังไม่มีคำตอบ</p>}
+        </section>
+        <section className="panel admin-panel"><h3>ความปวดหลังทำกายบริหาร</h3>
+          {report.post_workout_pain ? <>
+            <p>ส่งเมื่อ {dateFormat.format(new Date(report.post_workout_pain.completed_at))}</p>
+            <p>{report.post_workout_pain.score} / 10 · {getPainRating(report.post_workout_pain.score).meaning}</p>
+          </> : <p>ยังไม่มีข้อมูล</p>}
         </section>
       </>}
   </div>
