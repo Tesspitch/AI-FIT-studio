@@ -16,7 +16,6 @@ import { Community } from './features/community/community'
 import { isCommunityPath, takeCommunityReturn } from './features/community/community-api'
 import { ShareWorkoutComposer } from './features/community/workout-share'
 import { Studio } from './features/pose/studio'
-import { shoulderRaiseDemo } from './features/pose/shoulder-raise'
 import { maneevejVariants } from './features/pose/maneevej-variants'
 import { readRoutineDraft, routineDraftKey } from './features/pose/maneevej-draft'
 import { maneevejExercises } from './features/pose/maneevej'
@@ -284,11 +283,6 @@ function Dashboard({ catalog, userId, onShowTips }: {
               <Layers size={17} aria-hidden="true" />{name}<ChevronRight size={16} aria-hidden="true" />
             </Link>
           </li>)}
-          <li>
-            <Link to={`/studio?exercise=${shoulderRaiseDemo.id}`}>
-              <Dumbbell size={17} aria-hidden="true" />{shoulderRaiseDemo.name} (ทดลอง)<ChevronRight size={16} aria-hidden="true" />
-            </Link>
-          </li>
           {catalog.exercises.map((exercise) => <li key={exercise.id}>
             <Link to={`/exercise/${exercise.id}`}><Dumbbell size={17} />{exercise.name}<ChevronRight size={16} /></Link>
           </li>)}

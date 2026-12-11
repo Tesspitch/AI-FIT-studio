@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabase'
 
+const retiredShoulderRaiseId = 'f8a536b6-cb19-4b50-b2f9-a0f868d8e273'
+
 export type Exercise = {
   id: string
   name: string
@@ -26,7 +28,7 @@ export function useExercises() {
           .abortSignal(controller.signal)
         if (controller.signal.aborted) return
         if (error) throw error
-        setExercises(data)
+        setExercises(data.filter(({ id }) => id !== retiredShoulderRaiseId))
         setStatus('ready')
       } catch {
         if (!controller.signal.aborted) setStatus('error')

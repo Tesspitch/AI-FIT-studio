@@ -227,8 +227,8 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
       </ol>
       {draft ? <div className="routine-draft">
         <p>ชุดที่ค้างไว้ · {maneevejExercises[getRoutineStep(draft.session.roundIndex).exerciseIndex].name} · เซ็ต {getRoutineStep(draft.session.roundIndex).setNumber}/{setsPerRoutine}</p>
-        <Button onClick={() => resumeDraft(draft)}><Play size={18} aria-hidden="true" />ฝึกต่อจากที่ค้างไว้</Button>
-      </div> : <Button onClick={startRoutine}><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>}
+        <Button onClick={() => resumeDraft(draft)} data-quick-tip-target="start-workout"><Play size={18} aria-hidden="true" />ฝึกต่อจากที่ค้างไว้</Button>
+      </div> : <Button onClick={startRoutine} data-quick-tip-target="start-workout"><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>}
     </section> : resting && session.restUntil !== null
       ? <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
         setNumber={setNumber} betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
@@ -314,9 +314,11 @@ function RoutineSummary({ run, rounds, onRestart, onRoutineSaved }: {
       <Button variant="outline" disabled={status === 'saving'} onClick={onRestart}>
         <RotateCcw size={17} aria-hidden="true" />ฝึกชุดนี้อีกครั้ง
       </Button>
-      {status === 'saved' && <Button asChild><Link to={`/history?session=${workout.id}`}>ดูรายละเอียดในประวัติ</Link></Button>}
+      {status === 'saved' && <Button asChild>
+        <Link to={`/history?session=${workout.id}`} data-quick-tip-target="open-result">ดูรายละเอียดในประวัติ</Link>
+      </Button>}
       {status === 'saved' && <WorkoutShareLink sessionId={workout.id} />}
-      {status === 'error' && <Button onClick={() => void persist()}>ลองบันทึกอีกครั้ง</Button>}
+      {status === 'error' && <Button onClick={() => void persist()} data-quick-tip-target="retry-save">ลองบันทึกอีกครั้ง</Button>}
     </div>
   </section>
 }
