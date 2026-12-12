@@ -37,7 +37,7 @@ function ExercisePicker({ catalog, hasInvalidSelection }: {
         {Object.values(maneevejVariants).map(({ speed, name, description, url }) => <li key={speed}>
           <Link to={url} data-quick-tip-target={speed === 'slow' ? 'choose-exercise' : undefined}>
             <Layers size={19} aria-hidden="true" />
-            <span><strong>{name}</strong><small>{description} · 2 เซ็ต พร้อมช่วงพัก</small></span>
+            <span><strong>{name}</strong><small>{description} · 5 ท่า · 1 เซ็ต</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
         </li>)}
@@ -83,7 +83,7 @@ function StudioWorkout({ exercise }: { exercise: Exercise }) {
           <h2 id="reference-title">คลิปตัวอย่าง</h2>
           {videoUrl && <span className="camera-badge">เล่นวนซ้ำ</span>}
         </div>
-        {videoUrl ? <ReferencePreview key={videoUrl} src={videoUrl}
+        {videoUrl ? <ReferencePreview key={videoUrl} src={videoUrl} muted={false}
           exerciseName={exercise.name} /> :
           <div className="studio-media-frame">
             <div className="camera-placeholder" role="status">

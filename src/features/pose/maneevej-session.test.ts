@@ -4,25 +4,28 @@ import { getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, groupRo
 const result: RoundResult = { left: 0, right: 0, score: 100, elapsedMs: 4500 }
 
 describe('Maneevej set', () => {
-  it('completes exercises 1–5 in each set and rests 10 seconds between steps', () => {
+  it.each([{ setCount: undefined, size: 5 }, { setCount: 2 as const, size: 10 }])(
+    'completes $size rounds with a five-second rest and a pain assessment at each set boundary', ({ setCount, size }) => {
     let state = routineReducer(initialSession, { type: 'start', roundIndex: 0 })
-    for (let index = 0; index < 10; index++) {
+    state = { ...state, setCount }
+    for (let index = 0; index < size; index++) {
       expect(state.rounds.length).toBe(index)
       expect(state.phase).toBe('active')
       expect(getRoutineStep(state.roundIndex)).toEqual({ exerciseIndex: index % 5, setNumber: index < 5 ? 1 : 2 })
       const finishedAt = 1000 * (index + 1)
       state = routineReducer(state, { type: 'finish', roundIndex: index, finishedAt, result })
-      const rest = getRestSeconds(index + 1)
-      expect(rest).toBe(index === 9 ? 0 : 10)
+      const rest = getRestSeconds(index + 1, setCount)
+      const last = index === size - 1
+      expect(rest).toBe(last ? 0 : 5)
       expect(state.restUntil).toBe(rest ? finishedAt + rest * 1000 : null)
-      expect(state.phase).toBe(index === 9 ? 'done' : 'rest')
+      expect(state.phase).toBe(last ? 'done' : 'rest')
       expect(pendingPainSet(state)).toBe(index === 4 ? 1 : index === 9 ? 2 : null)
       if (index === 4 || index === 9) {
         const answeredAt = finishedAt + 20000
         expect(routineReducer(state, { type: 'rest-ended', roundIndex: index + 1, now: answeredAt })).toBe(state)
         expect(routineReducer(state, { type: 'skip-rest', roundIndex: index + 1 })).toBe(state)
         state = routineReducer(state, { type: 'pain-assessed', roundIndex: index + 1, now: answeredAt })
-        expect(state.restUntil).toBe(index === 4 ? answeredAt + 10000 : null)
+        expect(state.restUntil).toBe(last ? null : answeredAt + 5000)
         expect(pendingPainSet(state)).toBeNull()
       }
       if (state.restUntil !== null) {
@@ -32,7 +35,7 @@ describe('Maneevej set', () => {
         state = routineReducer(state, ended)
       }
     }
-    expect(state.rounds.reduce((elapsed, round) => elapsed + round.elapsedMs, 0)).toBe(45000)
+    expect(state.rounds.reduce((elapsed, round) => elapsed + round.elapsedMs, 0)).toBe(size * 4500)
     expect(routineReducer(state, { type: 'restart' })).toEqual(initialSession)
   })
 

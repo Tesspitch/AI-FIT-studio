@@ -8,10 +8,11 @@ import type { RecordedRound } from '../pose/maneevej-session'
 
 export const postWorkoutPainQuestion = 'ระดับความปวดหรือความไม่สบายกายของท่านในปัจจุบันอยู่ที่เท่าใด?'
 
-export function WorkoutPainAssessment({ run, setNumber, rounds, onContinue }: {
+export function WorkoutPainAssessment({ run, setNumber, rounds, isLast, onContinue }: {
   run: RoutineRun
   setNumber: number
   rounds: RecordedRound[]
+  isLast: boolean
   onContinue: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -78,7 +79,7 @@ export function WorkoutPainAssessment({ run, setNumber, rounds, onContinue }: {
       </div>
     </div>
     {submitted ? <div className="confirm-dialog-actions"><Button onClick={onContinue}>
-      {setNumber === 1 ? 'ไปช่วงพัก' : 'ดูสรุปการฝึก'}
+      {isLast ? 'ดูสรุปการฝึก' : 'ไปช่วงพัก'}
     </Button></div>
       : <form className="workout-survey-form" onSubmit={submit}>
         <fieldset className="workout-survey-question workout-survey-pain" disabled={saving}

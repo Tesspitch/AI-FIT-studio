@@ -14,7 +14,7 @@ import {
 } from './maneevej'
 import {
   formatRoutineTime, getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, initialSession, setsPerRoutine,
-  pendingPainSet, routineReducer, routineRestSeconds, summarizeManeevej, totalRounds, type RecordedRound, type RoundResult,
+  pendingPainSet, routineReducer, routineRestSeconds, summarizeManeevej, type RecordedRound, type RoundResult,
 } from './maneevej-session'
 import { ReferencePreview } from './reference-preview'
 import { measureRoundQuality, roundQualityTip } from './maneevej-scoring'
@@ -38,7 +38,6 @@ export function ManeevejRoutine({ variant, userId }: {
   const pauseTime = useRef<number | null>(null)
   const pausedForExit = useRef(false)
   const [clipInfo, setClipInfo] = useState<{ roundIndex: number; duration: number | null } | null>(null)
-  const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
   const feedbackSound = useManeevejFeedbackSound()
   const title = useRef<HTMLHeadingElement>(null)
   const firstSetRewardAttempt = useRef<string | null>(null)
@@ -55,7 +54,8 @@ export function ManeevejRoutine({ variant, userId }: {
   const inProgress = run !== null && (active || resting)
   const blocker = useBlocker(({ currentLocation, nextLocation }) => inProgress &&
     (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
-  const lastStep = roundIndex === totalRounds - 1
+  const setCount = (preparing ? draft?.session.setCount : session.setCount) ?? setsPerRoutine
+  const lastStep = roundIndex === maneevejExercises.length * setCount - 1
   const previewRound = preparing && draft ? draft.session.roundIndex : roundIndex
   const previewExercise = maneevejExercises[getRoutineStep(previewRound).exerciseIndex]
   const clip = variant.clips[previewExercise.id]
@@ -66,11 +66,11 @@ export function ManeevejRoutine({ variant, userId }: {
   }, [session.phase, roundIndex, assessmentSet])
 
   useEffect(() => {
-    if (!run || session.rounds.length !== maneevejExercises.length || firstSetRewardAttempt.current === run.id) return
+    if (!run || session.setCount !== 2 || session.rounds.length !== maneevejExercises.length || firstSetRewardAttempt.current === run.id) return
     firstSetRewardAttempt.current = run.id
     // Saving the full workout also awards any missed first-set reward.
     void rewardManeevejFirstSet(run, session.rounds).catch(() => {})
-  }, [run, session.rounds])
+  }, [run, session.rounds, session.setCount])
 
   function registerClipDuration(duration: number | null) {
     setClipInfo({ roundIndex: previewRound, duration })
@@ -87,36 +87,15 @@ export function ManeevejRoutine({ variant, userId }: {
     }
 
     if (restart && video.readyState > 0) video.currentTime = 0
+    video.muted = false
     try {
       await video.play()
-    } catch (error) {
-      if (!isCurrent() || video.muted || video.error ||
-        !(error instanceof DOMException) || error.name !== 'NotAllowedError') return null
-      video.muted = true
-      try {
-        await video.play()
-      } catch {
-        return null
-      }
+    } catch {
+      return null
     }
     if (!isCurrent()) return null
-    setBlockedSoundRound(video.muted ? roundIndex : null)
     return { duration: video.duration }
-  }, [roundIndex])
-
-  function enableClipSound() {
-    const video = clipRef.current
-    if (!video || video.ended || pauseTime.current !== null) return
-    video.muted = false
-    void video.play().then(() => {
-      if (clipRef.current === video) setBlockedSoundRound(null)
-    }).catch(() => {
-      if (clipRef.current === video && pauseTime.current === null) {
-        video.muted = true
-        void video.play().catch(() => {})
-      }
-    })
-  }
+  }, [])
 
   const finishRound = useCallback((result: RoundResult) => {
     if (pauseTime.current !== null) return
@@ -134,7 +113,6 @@ export function ManeevejRoutine({ variant, userId }: {
 
   function startRoutine() {
     if (feedbackSound.enabled) feedbackSound.prepare()
-    setBlockedSoundRound(null)
     setRun({ id: crypto.randomUUID(), startedAt: Date.now() })
     dispatch({ type: 'start', roundIndex })
   }
@@ -242,8 +220,8 @@ export function ManeevejRoutine({ variant, userId }: {
       </li>)}
     </ol>
     {(active || done) && <div className="routine-heading">
-      <p>{done ? `ครบทั้ง ${setsPerRoutine} เซ็ต · เซ็ตละ ${maneevejExercises.length} ท่า`
-        : `เซ็ตที่ ${setNumber} / ${setsPerRoutine}`}</p>
+      <p>{done ? `ฝึกครบ ${setCount} เซ็ต · เซ็ตละ ${maneevejExercises.length} ท่า`
+        : setCount === 1 ? `ท่าที่ ${exerciseIndex + 1} / ${maneevejExercises.length}` : `เซ็ตที่ ${setNumber} / ${setCount}`}</p>
       <h2 ref={title} tabIndex={-1}>{done ? `ฝึกครบ · ${variant.name}` : exercise.name}</h2>
     </div>}
     {preparing ? <section className="panel routine-preparation" aria-labelledby="routine-ready-title">
@@ -251,7 +229,7 @@ export function ManeevejRoutine({ variant, userId }: {
         <span className="tile" aria-hidden="true"><Focus size={22} /></span>
         <div>
           <h2 id="routine-ready-title" ref={title} tabIndex={-1}>เตรียมตัวก่อนฝึก</h2>
-          <p>ฝึกท่าที่ 1–{maneevejExercises.length} ตามลำดับ จำนวน {setsPerRoutine} เซ็ต พัก {routineRestSeconds} วินาทีระหว่างท่าและระหว่างเซ็ต</p>
+          <p>ฝึก {maneevejExercises.length} ท่าตามลำดับ จำนวน {setCount} เซ็ต พัก {routineRestSeconds} วินาทีระหว่างท่า</p>
         </div>
       </div>
       <ReferencePreview src={preparationClip} exerciseName="เตรียมตัวก่อนฝึก" loop={false} muted={false} />
@@ -261,25 +239,25 @@ export function ManeevejRoutine({ variant, userId }: {
         <li><strong>เตรียมตัวทำตามคลิป</strong><span>กดเริ่มและอนุญาตให้ใช้กล้องเมื่อเบราว์เซอร์ถาม คลิปจะเล่นจากต้นพร้อมตัวจับเวลาเมื่อกล้องพร้อม</span></li>
       </ol>
       {draft ? <div className="routine-draft">
-        <p>ชุดที่ค้างไว้ · {maneevejExercises[getRoutineStep(draft.session.roundIndex).exerciseIndex].name} · เซ็ต {getRoutineStep(draft.session.roundIndex).setNumber}/{setsPerRoutine}</p>
+        <p>ชุดที่ค้างไว้ · {maneevejExercises[getRoutineStep(draft.session.roundIndex).exerciseIndex].name} · เซ็ต {getRoutineStep(draft.session.roundIndex).setNumber}/{setCount}</p>
         <Button onClick={() => resumeDraft(draft)} data-quick-tip-target="start-workout"><Play size={18} aria-hidden="true" />ฝึกต่อจากที่ค้างไว้</Button>
       </div> : <Button onClick={startRoutine} data-quick-tip-target="start-workout"><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>}
     </section> : resting && session.restUntil !== null
-      ? assessmentSet === null && <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
-        setNumber={setNumber} betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
+      ? assessmentSet === null && <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex, setCount)}
+        betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
         pausedAt={pausedAt} pauseControl={pauseControl} onSkip={skipRest} />
       : done && run && <RoutineSummary run={run} rounds={session.rounds}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {!done && <div className="studio-grid routine-grid" hidden={!active}>
       <RoutineReference key={`clip-${previewRound}`} exercise={previewExercise} src={clip} videoRef={clipRef}
-        onDuration={registerClipDuration} onEnableSound={pausedAt === null && blockedSoundRound === roundIndex ? enableClipSound : undefined} />
-      {active && <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber}
+        onDuration={registerClipDuration} />
+      {active && <RoutineCamera key={roundIndex} exercise={exercise} setNumber={setNumber} setCount={setCount}
         clipDuration={clipDuration} onBegin={playRoundClip} onFinish={finishRound}
         pausedAt={pausedAt} lastStep={lastStep} soundEnabled={feedbackSound.enabled} onToggleSound={feedbackSound.toggle}
         playFeedbackSound={feedbackSound.play} pauseControl={pauseControl} />}
     </div>}
     {run && assessmentSet !== null && <WorkoutPainAssessment key={assessmentSet} run={run} setNumber={assessmentSet}
-      rounds={session.rounds} onContinue={() => dispatch({ type: 'pain-assessed', roundIndex, now: Date.now() })} />}
+      rounds={session.rounds} isLast={done} onContinue={() => dispatch({ type: 'pain-assessed', roundIndex, now: Date.now() })} />}
     {blocker.state === 'blocked' && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="จะเก็บท่าที่ทำเสร็จแล้วไว้ในแท็บนี้ คุณกลับมาฝึกต่อจากท่าที่ค้างผ่านปุ่มบนหน้าภาพรวมได้"
       confirmLabel="เก็บไว้แล้วออก" pendingLabel="กำลังออก"
@@ -358,22 +336,18 @@ function RoutineSummary({ run, rounds, onRestart }: {
   </section>
 }
 
-function RoutineReference({ exercise, src, videoRef, onDuration, onEnableSound }: {
+function RoutineReference({ exercise, src, videoRef, onDuration }: {
   exercise: ManeevejExercise
   src?: string
   videoRef: Ref<HTMLVideoElement>
   onDuration: (seconds: number | null) => void
-  onEnableSound?: () => void
 }) {
   return <section className="panel camera-panel studio-reference-panel" aria-labelledby="routine-reference-title">
     <div className="panel-heading">
       <h3 id="routine-reference-title">คลิปตัวอย่าง</h3>
-      {onEnableSound && <Button variant="outline" onClick={onEnableSound}>
-        <Volume2 size={16} aria-hidden="true" />เปิดเสียงคลิป
-      </Button>}
     </div>
     {src ? <ReferencePreview src={src} exerciseName={exercise.name} videoRef={videoRef}
-      automatic onDuration={onDuration} /> : <div className="studio-media-frame routine-clip-placeholder">
+      automatic muted={false} onDuration={onDuration} /> : <div className="studio-media-frame routine-clip-placeholder">
       <div className="camera-placeholder">
         <span className="camera-glyph"><Clapperboard size={28} strokeWidth={1.6} aria-hidden="true" /></span>
         <strong>คลิปอยู่ระหว่างเตรียม</strong>
@@ -407,10 +381,9 @@ function useCountdown(deadline: number | null, onEnd: () => void) {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExercise, titleRef, onEnd, onSkip, pausedAt, pauseControl }: {
+function RoutineRest({ restUntil, restSeconds, betweenSets, nextExercise, titleRef, onEnd, onSkip, pausedAt, pauseControl }: {
   restUntil: number
   restSeconds: number
-  setNumber: number
   betweenSets: boolean
   nextExercise: string
   titleRef: Ref<HTMLHeadingElement>
@@ -422,13 +395,13 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
   const running = useCountdown(pausedAt === null ? restUntil : null, onEnd)
   const remaining = pausedAt === null ? running ?? 0 : Math.max(0, Math.ceil((restUntil - pausedAt) / 1000))
   return <section className="panel routine-rest-countdown" aria-labelledby="routine-rest-title">
-    <h2 id="routine-rest-title" ref={titleRef} tabIndex={-1}>{betweenSets ? `พักก่อนเซ็ตที่ ${setNumber}` : 'พักก่อนท่าถัดไป'}</h2>
+    <h2 id="routine-rest-title" ref={titleRef} tabIndex={-1}>{betweenSets ? 'พักก่อนเซ็ตถัดไป' : 'พักก่อนท่าถัดไป'}</h2>
     <p className="routine-timer" role="timer" aria-label="เวลาพักที่เหลือ">{remaining}<small>วินาที</small></p>
     <progress max={restSeconds} value={remaining} aria-label="เวลาพักที่เหลือเทียบกับเวลาพักทั้งหมด" />
     <p className="routine-rest-tip">{betweenSets
       ? 'พักแขนสักครู่ จิบน้ำได้ถ้าต้องการ'
       : 'ปล่อยแขนลง ผ่อนหัวไหล่ และหายใจตามปกติ'}</p>
-    <p className="routine-rest-next"><strong>ถัดไป {nextExercise} · เซ็ต {setNumber}/{setsPerRoutine}</strong>
+    <p className="routine-rest-next"><strong>ถัดไป {nextExercise}</strong>
       <span>{pausedAt === null ? 'เริ่มอัตโนมัติเมื่อหมดเวลาพัก' : 'กดฝึกต่อเพื่อให้เวลาพักเดินต่อ'}</span>
     </p>
     <div className="routine-pause-control">
@@ -438,9 +411,10 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
   </section>
 }
 
-function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, pausedAt, lastStep, soundEnabled, onToggleSound, playFeedbackSound, pauseControl }: {
+function RoutineCamera({ exercise, setNumber, setCount, clipDuration, onBegin, onFinish, pausedAt, lastStep, soundEnabled, onToggleSound, playFeedbackSound, pauseControl }: {
   exercise: ManeevejExercise
   setNumber: number
+  setCount: number
   clipDuration: number | null | undefined
   onBegin: (restart: boolean) => Promise<{ duration: number } | null>
   onFinish: (result: RoundResult) => void
@@ -561,7 +535,7 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, p
         <video ref={camera.videoRef} playsInline muted autoPlay hidden={!preview} aria-label="ภาพจากกล้อง" />
         <canvas ref={camera.canvasRef} hidden={!preview} aria-hidden="true" />
         {(preview || roundClock) && <dl className="studio-live-metrics">
-          <div><dt className="sr-only">เซ็ตปัจจุบัน</dt><dd>เซ็ต {setNumber}/{setsPerRoutine}</dd></div>
+          {setCount > 1 && <div><dt className="sr-only">เซ็ตปัจจุบัน</dt><dd>เซ็ต {setNumber}/{setCount}</dd></div>}
           <div><dt className="sr-only">เวลาฝึกที่เหลือ</dt>
             <dd role="timer" aria-label="เวลาฝึกที่เหลือ">{remaining === null ? '—' : formatRoutineTime(remaining * 1000)}</dd>
           </div>
@@ -580,7 +554,7 @@ function RoutineCamera({ exercise, setNumber, clipDuration, onBegin, onFinish, p
       </div>
       <div className="routine-pause-control">{pauseControl}</div>
       {needsPlayback && canStart && <div className="routine-clip-retry">
-        <p role="status">กดเล่นคลิปเพื่อให้เวลาฝึกเริ่มเดิน</p>
+        <p role="status">หากเบราว์เซอร์จำกัดการเล่นเสียงอัตโนมัติ ให้กดเล่นคลิปเพื่อเริ่มฝึก</p>
         <Button onClick={() => void beginPlayback()}><Play size={17} aria-hidden="true" />เล่นคลิปตัวอย่าง</Button>
       </div>}
       {live && !frozen && roundClock && <RoutineFeedback exercise={exercise} feedback={feedback}

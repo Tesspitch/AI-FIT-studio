@@ -333,7 +333,7 @@ function ResumeRoutineShortcuts({ userId }: { userId: string }) {
       return <div key={variant.speed} className="panel resume-routine-card">
         <div>
           <h2>{variant.name}</h2>
-          <p>{draft.session.phase === 'rest' ? 'ถัดไป ' : ''}{maneevejExercises[exerciseIndex].name} · เซ็ต {setNumber}/{setsPerRoutine}</p>
+          <p>{draft.session.phase === 'rest' ? 'ถัดไป ' : ''}{maneevejExercises[exerciseIndex].name} · เซ็ต {setNumber}/{draft.session.setCount ?? setsPerRoutine}</p>
         </div>
         <Button asChild>
           <Link to={variant.url} aria-label={`ออกกำลังกายต่อ · ${variant.name}`}><Play size={17} aria-hidden="true" />ออกกำลังกายต่อ</Link>

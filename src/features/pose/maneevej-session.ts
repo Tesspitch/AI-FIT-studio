@@ -1,9 +1,9 @@
 import { maneevejExercises } from './maneevej'
 import { qualityScore, type RoundQuality } from './maneevej-scoring'
 
-export const setsPerRoutine = 2
+export const setsPerRoutine = 1
 export const totalRounds = maneevejExercises.length * setsPerRoutine
-export const routineRestSeconds = 10
+export const routineRestSeconds = 5
 
 export function getRoutineStep(roundIndex: number) {
   return {
@@ -52,6 +52,7 @@ export type ManeevejSession = {
   rounds: RecordedRound[]
   restUntil: number | null
   assessedSets?: number
+  setCount?: 2
 }
 type Action =
   | { type: 'start'; roundIndex: number }
@@ -65,8 +66,8 @@ type Action =
 
 export const initialSession: ManeevejSession = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null }
 
-export function getRestSeconds(completedRounds: number) {
-  if (completedRounds <= 0 || completedRounds >= totalRounds) return 0
+export function getRestSeconds(completedRounds: number, setCount: number = setsPerRoutine) {
+  if (completedRounds <= 0 || completedRounds >= maneevejExercises.length * setCount) return 0
   return routineRestSeconds
 }
 
@@ -76,7 +77,8 @@ export function getRoundSeconds(clipSeconds: number | null) {
 
 export function pendingPainSet(state: ManeevejSession) {
   const sets = state.rounds.length / maneevejExercises.length
-  const atSetBoundary = (state.phase === 'rest' && sets === 1) || (state.phase === 'done' && sets === setsPerRoutine)
+  const setCount = state.setCount ?? setsPerRoutine
+  const atSetBoundary = (state.phase === 'rest' && setCount === 2 && sets === 1) || (state.phase === 'done' && sets === setCount)
   return atSetBoundary && sets > (state.assessedSets ?? 0) ? sets : null
 }
 
@@ -105,10 +107,11 @@ export function routineReducer(state: ManeevejSession, action: Action): Maneevej
   if (state.phase !== 'active') return state
   const roundIndex = state.roundIndex + 1
   const rounds = [...state.rounds, { ...action.result, roundIndex: state.roundIndex }]
-  const restSeconds = getRestSeconds(roundIndex)
+  const setCount = state.setCount ?? setsPerRoutine
+  const restSeconds = getRestSeconds(roundIndex, setCount)
   return {
     ...state,
-    phase: roundIndex === totalRounds ? 'done' : restSeconds > 0 ? 'rest' : 'active',
+    phase: roundIndex === maneevejExercises.length * setCount ? 'done' : restSeconds > 0 ? 'rest' : 'active',
     roundIndex,
     rounds,
     restUntil: restSeconds ? action.finishedAt + restSeconds * 1000 : null,
