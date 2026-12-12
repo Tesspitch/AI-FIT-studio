@@ -1,6 +1,6 @@
 begin;
 
-create table public.maneevej_set_pain_assessments (
+create table if not exists public.maneevej_set_pain_assessments (
   user_id uuid not null references auth.users (id) on delete cascade,
   session_id uuid not null,
   set_number smallint not null check (set_number between 1 and 2),
@@ -13,7 +13,7 @@ create table public.maneevej_set_pain_assessments (
 alter table public.maneevej_set_pain_assessments enable row level security;
 revoke all on public.maneevej_set_pain_assessments from public, anon, authenticated;
 
-create function public.save_maneevej_set_pain(
+create or replace function public.save_maneevej_set_pain(
   p_session_id uuid, p_set_number integer, p_score integer, p_started_at timestamptz, p_elapsed_ms integer[]
 ) returns void
 language plpgsql security definer set search_path = ''

@@ -23,6 +23,7 @@ import { getRoutineStep, setsPerRoutine } from './features/pose/maneevej-session
 import { WorkoutOverview } from './features/workout/workout-overview'
 import { DashboardMascot } from './features/workout/dashboard-mascot'
 import { WebsiteSatisfaction, websiteSatisfactionLabel } from './features/workout/workout-satisfaction'
+import { WebsiteSatisfactionReminder } from './features/workout/website-satisfaction-reminder'
 import { OfficePainScoreGuide, OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
 import { OfficePreventionDialog } from './features/workout/office-prevention-dialog'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
@@ -254,6 +255,8 @@ function Workspace({ pathname, user, profileState }: {
         setParams(next, { replace: true })
       }} />}
     {tips.visible && gardenCheckIn.checkedIn && !showPrevention && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
+    <WebsiteSatisfactionReminder userId={user.id}
+      enabled={pathname === '/' && gardenCheckIn.checkedIn && !showPrevention && !tips.visible} />
   </div>
 }
 
