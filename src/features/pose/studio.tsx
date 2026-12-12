@@ -9,11 +9,11 @@ import { maneevejVariants } from './maneevej-variants'
 import { ReferencePreview } from './reference-preview'
 import { useCamera } from './use-camera'
 
-export function Studio({ catalog, userId, onRoutineSaved }: { catalog: ReturnType<typeof useExercises>; userId: string; onRoutineSaved: () => void }) {
+export function Studio({ catalog, userId }: { catalog: ReturnType<typeof useExercises>; userId: string }) {
   const [params] = useSearchParams()
   if (params.get('routine') === 'maneevej') {
     const variant = params.get('speed') === 'fast' ? maneevejVariants.fast : maneevejVariants.slow
-    return <ManeevejRoutine key={userId + ':' + variant.speed} userId={userId} variant={variant} onRoutineSaved={onRoutineSaved} />
+    return <ManeevejRoutine key={userId + ':' + variant.speed} userId={userId} variant={variant} />
   }
   const selectedId = params.get('exercise')
   const exercise = catalog.exercises.find(({ id }) => id === selectedId)
@@ -34,10 +34,10 @@ function ExercisePicker({ catalog, hasInvalidSelection }: {
     <section className="panel status-panel" aria-labelledby="studio-picker-title">
       <h2 id="studio-picker-title">รายการท่า</h2>
       <ul className="exercise-list studio-choice-list">
-        {Object.values(maneevejVariants).map(({ speed, name, url }) => <li key={speed}>
+        {Object.values(maneevejVariants).map(({ speed, name, description, url }) => <li key={speed}>
           <Link to={url} data-quick-tip-target={speed === 'slow' ? 'choose-exercise' : undefined}>
             <Layers size={19} aria-hidden="true" />
-            <span><strong>{name}</strong><small>2 เซ็ต พร้อมช่วงพัก</small></span>
+            <span><strong>{name}</strong><small>{description} · 2 เซ็ต พร้อมช่วงพัก</small></span>
             <ChevronRight size={18} aria-hidden="true" />
           </Link>
         </li>)}

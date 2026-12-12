@@ -1,70 +1,23 @@
 import { Check, ClipboardList } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import { useLayoutEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { Button } from '../../components/ui/button'
-import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { supabase } from '../../lib/supabase'
 import { getPainRating, painRatings } from '../onboarding/screening'
+import type { RoutineRun } from '../pose/maneevej-draft'
+import type { RecordedRound } from '../pose/maneevej-session'
 
 export const postWorkoutPainQuestion = 'ระดับความปวดหรือความไม่สบายกายของท่านในปัจจุบันอยู่ที่เท่าใด?'
 
-type Status = 'idle' | 'checking' | 'not_due' | 'required' | 'completed' | 'submitted' | 'error'
-
-export function useWorkoutPainAssessment() {
-  const [status, setStatus] = useState<Status>('idle')
-  const [attempt, setAttempt] = useState(0)
-  const checkAfterRoutine = useCallback(() => {
-    setStatus('checking')
-    setAttempt((current) => current + 1)
-  }, [])
-
-  useEffect(() => {
-    const client = supabase
-    if (!client || attempt === 0) return
-    const request = new AbortController()
-    const timeout = window.setTimeout(() => {
-      request.abort()
-      setStatus('error')
-    }, 8000)
-    void (async () => {
-      try {
-        const { data, error } = await client.rpc('workout_pain_status').abortSignal(request.signal)
-        if (request.signal.aborted) return
-        if (error || (data !== 'not_due' && data !== 'required' && data !== 'completed')) throw error ?? new Error('Invalid survey status')
-        setStatus(data)
-      } catch {
-        if (!request.signal.aborted) setStatus('error')
-      } finally {
-        window.clearTimeout(timeout)
-      }
-    })()
-    return () => {
-      window.clearTimeout(timeout)
-      request.abort()
-    }
-  }, [attempt])
-
-  return {
-    onRoutineSaved: checkAfterRoutine,
-    checking: status === 'checking',
-    blocking: status === 'required' || status === 'submitted' || status === 'error',
-    dialog: status === 'required' || status === 'submitted'
-      ? <PainDialog submitted={status === 'submitted'} onSubmitted={() => setStatus('submitted')}
-          onContinue={() => setStatus('completed')} />
-      : status === 'error' ? <ConfirmDialog role="dialog" title="ตรวจสอบสถานะแบบประเมินไม่สำเร็จ"
-          description="บันทึกผลการฝึกแล้ว คุณลองตรวจสอบแบบประเมินอีกครั้งหรือกลับไปดูผลการฝึกได้"
-          cancelLabel="ดูผลการฝึกต่อ" onCancel={() => setStatus('idle')}
-          confirmLabel="ลองอีกครั้ง" pendingLabel="กำลังตรวจสอบ" pending={false} onConfirm={checkAfterRoutine} /> : null,
-  }
-}
-
-function PainDialog({ submitted, onSubmitted, onContinue }: {
-  submitted: boolean
-  onSubmitted: () => void
+export function WorkoutPainAssessment({ run, setNumber, rounds, onContinue }: {
+  run: RoutineRun
+  setNumber: number
+  rounds: RecordedRound[]
   onContinue: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   const pending = useRef(false)
+  const [submitted, setSubmitted] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [painScore, setPainScore] = useState(0)
@@ -88,14 +41,21 @@ function PainDialog({ submitted, onSubmitted, onContinue }: {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!supabase || pending.current) return
+    if (pending.current || submitted) return
     pending.current = true
     setSaving(true)
     setError('')
     try {
-      const { error } = await supabase.from('workout_pain_assessments').insert({ score: painScore })
-      if (error && error.code !== '23505') throw error
-      onSubmitted()
+      if (!supabase) throw new Error('Supabase is unavailable')
+      const { error } = await supabase.rpc('save_maneevej_set_pain', {
+        p_session_id: run.id,
+        p_set_number: setNumber,
+        p_score: painScore,
+        p_started_at: new Date(run.startedAt).toISOString(),
+        p_elapsed_ms: rounds.map(({ elapsedMs }) => Math.round(elapsedMs)),
+      }).abortSignal(AbortSignal.timeout(12000))
+      if (error) throw error
+      setSubmitted(true)
     } catch {
       setError('ส่งแบบประเมินไม่สำเร็จ คำตอบยังอยู่ครบ กรุณาลองอีกครั้ง')
     } finally {
@@ -114,10 +74,12 @@ function PainDialog({ submitted, onSubmitted, onContinue }: {
         <h2 id="workout-survey-title" ref={heading} tabIndex={-1}>
           {submitted ? 'ส่งแบบประเมินแล้ว' : 'ประเมินความปวดหลังทำกายบริหาร'}
         </h2>
-        {submitted && <p>บันทึกคะแนนความปวดหลังฝึกแล้ว</p>}
+        <p>{submitted ? `บันทึกคะแนนความปวดหลังฝึกเซ็ตที่ ${setNumber} แล้ว` : `ทำครบ 5 ท่าในเซ็ตที่ ${setNumber} แล้ว`}</p>
       </div>
     </div>
-    {submitted ? <div className="confirm-dialog-actions"><Button onClick={onContinue}>ใช้งานต่อ</Button></div>
+    {submitted ? <div className="confirm-dialog-actions"><Button onClick={onContinue}>
+      {setNumber === 1 ? 'ไปช่วงพัก' : 'ดูสรุปการฝึก'}
+    </Button></div>
       : <form className="workout-survey-form" onSubmit={submit}>
         <fieldset className="workout-survey-question workout-survey-pain" disabled={saving}
           aria-describedby="post-workout-pain-instructions post-workout-pain-scale">

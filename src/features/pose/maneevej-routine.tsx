@@ -1,19 +1,20 @@
-import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, LogOut, Pause, Play, RotateCcw, ShieldCheck, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
+import { Camera, Check, ChevronDown, CircleCheck, Clapperboard, Focus, LogOut, Pause, Play, RotateCcw, ShieldCheck, SkipForward, TriangleAlert, Volume2, VolumeX } from 'lucide-react'
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode, type Ref } from 'react'
 import type { PoseLandmarkerResult } from '@mediapipe/tasks-vision'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useBlocker, useNavigate } from 'react-router-dom'
 import preparationClip from '../../assets/maneevej/get_ready.mp4'
 import { BackButton } from '../../components/ui/back-button'
 import { Button } from '../../components/ui/button'
 import { ConfirmDialog } from '../../components/ui/confirm-dialog'
 import { WorkoutShareLink } from '../community/workout-share'
 import { rewardManeevejFirstSet, saveManeevejRoutine, type ManeevejWorkout } from '../workout/save-maneevej-routine'
+import { WorkoutPainAssessment } from '../workout/workout-pain-assessment'
 import {
   createManeevejTracker, maneevejExercises, measureManeevej, updateManeevej, type ManeevejExercise,
 } from './maneevej'
 import {
   formatRoutineTime, getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, initialSession, setsPerRoutine,
-  routineReducer, routineRestSeconds, summarizeManeevej, totalRounds, type RecordedRound, type RoundResult,
+  pendingPainSet, routineReducer, routineRestSeconds, summarizeManeevej, totalRounds, type RecordedRound, type RoundResult,
 } from './maneevej-session'
 import { ReferencePreview } from './reference-preview'
 import { measureRoundQuality, roundQualityTip } from './maneevej-scoring'
@@ -24,18 +25,18 @@ import { useCamera } from './use-camera'
 import type { ManeevejVariant } from './maneevej-variants'
 import { readRoutineDraft, routineDraftKey, type RoutineDraft, type RoutineRun } from './maneevej-draft'
 
-export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
-  variant: ManeevejVariant; userId: string; onRoutineSaved: () => void
+export function ManeevejRoutine({ variant, userId }: {
+  variant: ManeevejVariant; userId: string
 }) {
   const navigate = useNavigate()
   const draftKey = routineDraftKey(userId, variant.speed)
   const [draft, setDraft] = useState(() => readRoutineDraft(draftKey))
   const [session, dispatch] = useReducer(routineReducer, initialSession)
   const [run, setRun] = useState<RoutineRun | null>(null)
-  const [confirmExit, setConfirmExit] = useState(false)
   const [exitError, setExitError] = useState('')
   const [pausedAt, setPausedAt] = useState<number | null>(null)
   const pauseTime = useRef<number | null>(null)
+  const pausedForExit = useRef(false)
   const [clipInfo, setClipInfo] = useState<{ roundIndex: number; duration: number | null } | null>(null)
   const [blockedSoundRound, setBlockedSoundRound] = useState<number | null>(null)
   const feedbackSound = useManeevejFeedbackSound()
@@ -50,6 +51,10 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
   const preparing = session.phase === 'ready'
   const resting = session.phase === 'rest'
   const done = session.phase === 'done'
+  const assessmentSet = pendingPainSet(session)
+  const inProgress = run !== null && (active || resting)
+  const blocker = useBlocker(({ currentLocation, nextLocation }) => inProgress &&
+    (currentLocation.pathname !== nextLocation.pathname || currentLocation.search !== nextLocation.search))
   const lastStep = roundIndex === totalRounds - 1
   const previewRound = preparing && draft ? draft.session.roundIndex : roundIndex
   const previewExercise = maneevejExercises[getRoutineStep(previewRound).exerciseIndex]
@@ -58,7 +63,7 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
 
   useEffect(() => {
     title.current?.focus()
-  }, [session.phase, roundIndex])
+  }, [session.phase, roundIndex, assessmentSet])
 
   useEffect(() => {
     if (!run || session.rounds.length !== maneevejExercises.length || firstSetRewardAttempt.current === run.id) return
@@ -123,6 +128,10 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
     dispatch({ type: 'rest-ended', roundIndex, now: Date.now() })
   }, [roundIndex])
 
+  function skipRest() {
+    if (pauseTime.current === null) dispatch({ type: 'skip-rest', roundIndex })
+  }
+
   function startRoutine() {
     if (feedbackSound.enabled) feedbackSound.prepare()
     setBlockedSoundRound(null)
@@ -130,14 +139,14 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
     dispatch({ type: 'start', roundIndex })
   }
 
-  function pauseRoutine() {
+  const pauseRoutine = useCallback(() => {
     if (pauseTime.current !== null) return
     const now = Date.now()
     pauseTime.current = now
     clipAttempt.current++
     clipRef.current?.pause()
     setPausedAt(now)
-  }
+  }, [])
 
   function resumeRoutine() {
     const previous = pauseTime.current
@@ -158,27 +167,53 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
     } })
   }
 
-  function requestExit() {
-    if (!run || (!active && !resting)) {
-      navigate('/studio')
-      return
-    }
+  useEffect(() => {
+    if (blocker.state !== 'blocked' || pauseTime.current !== null) return
+    pausedForExit.current = true
     pauseRoutine()
-    setExitError('')
-    setConfirmExit(true)
-  }
+  }, [blocker.state, pauseRoutine])
 
-  function exitRoutine() {
-    if (!run) return
+  const saveDraft = useCallback(() => {
+    if (!run) return false
     const restRemainingMs = session.restUntil === null ? 0 : Math.max(0, session.restUntil - (pauseTime.current ?? Date.now()))
     try {
       const checkpoint: RoutineDraft = { run, session, restRemainingMs }
       sessionStorage.setItem(draftKey, JSON.stringify(checkpoint))
+      return true
     } catch {
-      setExitError('บันทึกชุดฝึกที่ค้างไว้ไม่ได้ คุณสามารถปิดหน้าต่างนี้แล้วกดฝึกต่อได้')
-      return
+      return false
     }
-    navigate('/studio')
+  }, [draftKey, run, session])
+
+  useEffect(() => {
+    if (!inProgress) return
+    function confirmUnload(event: BeforeUnloadEvent) {
+      event.preventDefault()
+      event.returnValue = true
+    }
+    function checkpointOnLeave() {
+      saveDraft()
+    }
+    window.addEventListener('beforeunload', confirmUnload)
+    window.addEventListener('pagehide', checkpointOnLeave)
+    return () => {
+      window.removeEventListener('beforeunload', confirmUnload)
+      window.removeEventListener('pagehide', checkpointOnLeave)
+    }
+  }, [inProgress, saveDraft])
+
+  function cancelExit() {
+    if (blocker.state !== 'blocked') return
+    setExitError('')
+    if (pausedForExit.current) resumeRoutine()
+    pausedForExit.current = false
+    blocker.reset()
+  }
+
+  function exitRoutine() {
+    if (blocker.state !== 'blocked') return
+    if (saveDraft()) blocker.proceed()
+    else setExitError('บันทึกชุดฝึกที่ค้างไว้ไม่ได้ คุณสามารถกลับไปฝึกต่อได้')
   }
 
   useEffect(() => {
@@ -194,9 +229,9 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
 
   return <>
     <div className="page-heading back-heading studio-heading routine-top-heading">
-      <BackButton label="กลับไปเลือกท่า" onClick={requestExit} />
+      <BackButton label="กลับไปเลือกท่า" onClick={() => navigate('/studio')} />
       <h1>{variant.name}</h1>
-      {(active || resting) && <Button className="routine-exit" variant="ghost" onClick={requestExit}>
+      {inProgress && <Button className="routine-exit" variant="ghost" onClick={() => navigate('/studio')}>
         <LogOut size={17} aria-hidden="true" />ออกจากชุดฝึก
       </Button>}
     </div>
@@ -230,10 +265,10 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
         <Button onClick={() => resumeDraft(draft)} data-quick-tip-target="start-workout"><Play size={18} aria-hidden="true" />ฝึกต่อจากที่ค้างไว้</Button>
       </div> : <Button onClick={startRoutine} data-quick-tip-target="start-workout"><Camera size={18} aria-hidden="true" />เริ่มออกกำลังกาย</Button>}
     </section> : resting && session.restUntil !== null
-      ? <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
+      ? assessmentSet === null && <RoutineRest key={roundIndex} restUntil={session.restUntil} restSeconds={getRestSeconds(roundIndex)}
         setNumber={setNumber} betweenSets={exerciseIndex === 0} nextExercise={exercise.name} titleRef={title} onEnd={finishRest}
-        pausedAt={pausedAt} pauseControl={pauseControl} />
-      : done && run && <RoutineSummary run={run} rounds={session.rounds} onRoutineSaved={onRoutineSaved}
+        pausedAt={pausedAt} pauseControl={pauseControl} onSkip={skipRest} />
+      : done && run && <RoutineSummary run={run} rounds={session.rounds}
       onRestart={() => dispatch({ type: 'restart' })} />}
     {!done && <div className="studio-grid routine-grid" hidden={!active}>
       <RoutineReference key={`clip-${previewRound}`} exercise={previewExercise} src={clip} videoRef={clipRef}
@@ -243,18 +278,19 @@ export function ManeevejRoutine({ variant, userId, onRoutineSaved }: {
         pausedAt={pausedAt} lastStep={lastStep} soundEnabled={feedbackSound.enabled} onToggleSound={feedbackSound.toggle}
         playFeedbackSound={feedbackSound.play} pauseControl={pauseControl} />}
     </div>}
-    {confirmExit && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
+    {run && assessmentSet !== null && <WorkoutPainAssessment key={assessmentSet} run={run} setNumber={assessmentSet}
+      rounds={session.rounds} onContinue={() => dispatch({ type: 'pain-assessed', roundIndex, now: Date.now() })} />}
+    {blocker.state === 'blocked' && <ConfirmDialog title="ออกจากชุดฝึกหรือไม่?"
       description="จะเก็บท่าที่ทำเสร็จแล้วไว้ในแท็บนี้ คุณกลับมาฝึกต่อจากท่าที่ค้างผ่านปุ่มบนหน้าภาพรวมได้"
       confirmLabel="เก็บไว้แล้วออก" pendingLabel="กำลังออก"
-      pending={false} error={exitError} onCancel={() => setConfirmExit(false)} onConfirm={exitRoutine} />}
+      pending={false} error={exitError} onCancel={cancelExit} onConfirm={exitRoutine} />}
   </>
 }
 
-function RoutineSummary({ run, rounds, onRestart, onRoutineSaved }: {
+function RoutineSummary({ run, rounds, onRestart }: {
   run: Pick<ManeevejWorkout, 'id' | 'startedAt'>
   rounds: RecordedRound[]
   onRestart: () => void
-  onRoutineSaved: () => void
 }) {
   const [workout] = useState(() => ({ ...run, endedAt: Math.max(run.startedAt, Date.now()), rounds }))
   const [status, setStatus] = useState<'saving' | 'saved' | 'error'>('saving')
@@ -269,13 +305,12 @@ function RoutineSummary({ run, rounds, onRestart, onRoutineSaved }: {
     try {
       await saveManeevejRoutine(workout)
       setStatus('saved')
-      onRoutineSaved()
     } catch {
       setStatus('error')
     } finally {
       pending.current = false
     }
-  }, [onRoutineSaved, workout])
+  }, [workout])
 
   useEffect(() => {
     if (attempted.current) return
@@ -372,7 +407,7 @@ function useCountdown(deadline: number | null, onEnd: () => void) {
   return deadline === null ? null : Math.max(0, Math.ceil((deadline - now) / 1000))
 }
 
-function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExercise, titleRef, onEnd, pausedAt, pauseControl }: {
+function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExercise, titleRef, onEnd, onSkip, pausedAt, pauseControl }: {
   restUntil: number
   restSeconds: number
   setNumber: number
@@ -380,6 +415,7 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
   nextExercise: string
   titleRef: Ref<HTMLHeadingElement>
   onEnd: () => void
+  onSkip: () => void
   pausedAt: number | null
   pauseControl: ReactNode
 }) {
@@ -395,7 +431,10 @@ function RoutineRest({ restUntil, restSeconds, setNumber, betweenSets, nextExerc
     <p className="routine-rest-next"><strong>ถัดไป {nextExercise} · เซ็ต {setNumber}/{setsPerRoutine}</strong>
       <span>{pausedAt === null ? 'เริ่มอัตโนมัติเมื่อหมดเวลาพัก' : 'กดฝึกต่อเพื่อให้เวลาพักเดินต่อ'}</span>
     </p>
-    <div className="routine-pause-control">{pauseControl}</div>
+    <div className="routine-pause-control">
+      {pauseControl}
+      <Button onClick={onSkip} disabled={pausedAt !== null}><SkipForward size={17} aria-hidden="true" />ข้ามการพัก</Button>
+    </div>
   </section>
 }
 

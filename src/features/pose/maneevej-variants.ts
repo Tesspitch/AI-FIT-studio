@@ -15,6 +15,7 @@ type ManeevejSpeed = 'slow' | 'fast'
 export type ManeevejVariant = {
   speed: ManeevejSpeed
   name: string
+  description: string
   url: string
   clips: Record<ManeevejExercise['id'], string>
 }
@@ -24,7 +25,8 @@ const routineUrl = '/studio?routine=maneevej'
 export const maneevejVariants: Record<ManeevejSpeed, ManeevejVariant> = {
   slow: {
     speed: 'slow',
-    name: 'ชุดบริหารมณีเวช 5 ท่า (ช้า)',
+    name: 'ชุดท่าบริหารมณีเวชจังหวะช้า (Slow)',
+    description: 'เหมาะสำหรับผู้ที่มีอาการปวดปานกลาง (Pain Score 4–6)',
     url: routineUrl,
     clips: {
       sawasdee: slowSawasdee,
@@ -36,7 +38,8 @@ export const maneevejVariants: Record<ManeevejSpeed, ManeevejVariant> = {
   },
   fast: {
     speed: 'fast',
-    name: 'ชุดบริหารมณีเวช 5 ท่า (เร็ว)',
+    name: 'ชุดท่าบริหารมณีเวชจังหวะเร็ว (Fast)',
+    description: 'เหมาะสำหรับผู้ที่มีอาการปวดเล็กน้อย (Pain Score 1–3)',
     url: routineUrl + '&speed=fast',
     clips: {
       sawasdee: fastSawasdee,

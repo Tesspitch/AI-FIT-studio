@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, groupRoundsForStorage, initialSession, routineReducer, summarizeManeevej, type RoundResult } from './maneevej-session'
+import { getRestSeconds, getRoundScore, getRoundSeconds, getRoutineStep, groupRoundsForStorage, initialSession, pendingPainSet, routineReducer, summarizeManeevej, type RoundResult } from './maneevej-session'
 
 const result: RoundResult = { left: 0, right: 0, score: 100, elapsedMs: 4500 }
 
@@ -16,6 +16,15 @@ describe('Maneevej set', () => {
       expect(rest).toBe(index === 9 ? 0 : 10)
       expect(state.restUntil).toBe(rest ? finishedAt + rest * 1000 : null)
       expect(state.phase).toBe(index === 9 ? 'done' : 'rest')
+      expect(pendingPainSet(state)).toBe(index === 4 ? 1 : index === 9 ? 2 : null)
+      if (index === 4 || index === 9) {
+        const answeredAt = finishedAt + 20000
+        expect(routineReducer(state, { type: 'rest-ended', roundIndex: index + 1, now: answeredAt })).toBe(state)
+        expect(routineReducer(state, { type: 'skip-rest', roundIndex: index + 1 })).toBe(state)
+        state = routineReducer(state, { type: 'pain-assessed', roundIndex: index + 1, now: answeredAt })
+        expect(state.restUntil).toBe(index === 4 ? answeredAt + 10000 : null)
+        expect(pendingPainSet(state)).toBeNull()
+      }
       if (state.restUntil !== null) {
         const ended = { type: 'rest-ended', roundIndex: index + 1, now: state.restUntil } as const
         expect(routineReducer(state, { ...ended, now: ended.now - 1 })).toBe(state)
@@ -29,6 +38,17 @@ describe('Maneevej set', () => {
 
   it('keeps both sets of each exercise adjacent for the existing save RPC', () => {
     expect(groupRoundsForStorage([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])).toEqual([1, 6, 2, 7, 3, 8, 4, 9, 5, 10])
+  })
+
+  it('skips a rest immediately and ignores stale or repeated skips', () => {
+    const first = routineReducer(initialSession, { type: 'start', roundIndex: 0 })
+    const rest = routineReducer(first, { type: 'finish', roundIndex: 0, finishedAt: 1000, result })
+    const skip = { type: 'skip-rest', roundIndex: 1 } as const
+    expect(routineReducer(rest, { ...skip, roundIndex: 0 })).toBe(rest)
+    const next = routineReducer(rest, skip)
+    expect(next).toEqual({ ...rest, phase: 'active', restUntil: null })
+    expect(routineReducer(next, skip)).toBe(next)
+    expect(routineReducer(next, { type: 'rest-ended', roundIndex: 1, now: 11000 })).toBe(next)
   })
 
   it('ignores repeated completion and events from a previous round', () => {

@@ -1,15 +1,29 @@
-import { BookOpen, ChevronDown } from 'lucide-react'
+import { BookOpen, ChevronDown, ClipboardList } from 'lucide-react'
+import type { ReactNode } from 'react'
 
-export function OfficeSyndromeGuide() {
+function OfficeGuidePanel({ title, subtitle, icon, children }: {
+  title: string
+  subtitle?: string
+  icon: ReactNode
+  children: ReactNode
+}) {
   return <details className="panel office-guide">
     <summary className="office-guide-summary">
-      <span className="tile tile-lavender"><BookOpen size={20} aria-hidden="true" /></span>
+      <span className="tile tile-lavender">{icon}</span>
       <span className="office-guide-label">
-        <strong>รู้จักออฟฟิศซินโดรม</strong>
-        <span>พฤติกรรมเสี่ยง วิธีป้องกัน และอาการที่ควรพบแพทย์</span>
+        <strong>{title}</strong>
+        {subtitle && <span>{subtitle}</span>}
       </span>
       <ChevronDown className="office-guide-chevron" size={18} aria-hidden="true" />
     </summary>
+    {children}
+  </details>
+}
+
+export function OfficeSyndromeGuide() {
+  return <OfficeGuidePanel title="รู้จักออฟฟิศซินโดรม"
+    subtitle="พฤติกรรมเสี่ยง วิธีป้องกัน และอาการที่ควรพบแพทย์"
+    icon={<BookOpen size={20} aria-hidden="true" />}>
     <article className="office-guide-content" aria-label="ความรู้เรื่องออฟฟิศซินโดรม">
       <section>
         <h2>ออฟฟิศซินโดรมคืออะไร?</h2>
@@ -61,5 +75,56 @@ export function OfficeSyndromeGuide() {
         <a href="https://severnspine.nhs.uk/patient-area/adult-spine-conditions-and-procedures/cervical-neck/">NHS เรื่องอาการจากคอ</a>
       </div>
     </article>
-  </details>
+  </OfficeGuidePanel>
+}
+
+export function OfficePainScoreGuide() {
+  return <OfficeGuidePanel title="เช็ก Pain Score ออฟฟิศซินโดรม ปวดระดับไหน ดูแลยังไงดี ควรพักหรือพบแพทย์"
+    icon={<ClipboardList size={20} aria-hidden="true" />}>
+    <article className="office-guide-content" aria-label="การดูแลตามคะแนนความปวด">
+      <div className="office-guide-topics office-pain-levels">
+        <section>
+          <h2>0 คะแนน · ไม่ปวดเลย</h2>
+          <ul>
+            <li>ป้องกันอาการปวดด้วยการจัดโต๊ะทำงานให้เหมาะกับสรีระ วางขอบบนของจอที่ระดับสายตาหรือต่ำกว่าเล็กน้อย และนั่งให้หลังมีพนักรองรับ</li>
+            <li>ลุกเปลี่ยนอิริยาบถหรือยืดเหยียดเบา ๆ เป็นระยะ เช่น ทุก 45–60 นาที</li>
+          </ul>
+        </section>
+        <section>
+          <h2>1–3 คะแนน · ปวดเล็กน้อย</h2>
+          <p>ยังพอทนได้ อาจรู้สึกตึงหรือปวดเล็กน้อยเมื่อขยับ</p>
+          <ul>
+            <li>พักจากงานหรือท่าที่กระตุ้นอาการ แล้วขยับหรือยืดคอ บ่า ไหล่ และหลังเบา ๆ เท่าที่สบาย</li>
+            <li>ลองประคบอุ่นโดยห่อแผ่นประคบด้วยผ้าก่อนสัมผัสผิว เพื่อช่วยบรรเทาความตึง</li>
+            <li>จัดคีย์บอร์ดและเมาส์ให้อยู่ใกล้ตัว ให้ไหล่ผ่อนคลายและข้อมืออยู่แนวเดียวกับแขน</li>
+          </ul>
+        </section>
+        <section>
+          <h2>4–6 คะแนน · ปวดปานกลาง</h2>
+          <p>เริ่มรบกวนสมาธิ การทำงาน หรือกิจวัตรประจำวัน</p>
+          <ul>
+            <li>ลดกิจกรรมที่ทำให้ปวดเพิ่มชั่วคราวและสลับอิริยาบถบ่อยขึ้น</li>
+            <li>ลองประคบอุ่นเพื่อบรรเทาความตึง หรือปรึกษานักกายภาพบำบัดเพื่อประเมินและวางแผนฟื้นฟู</li>
+            <li>ถ้าอาการไม่ดีขึ้นในไม่กี่วันหรือรบกวนการนอนหรือการทำงาน ควรปรึกษาแพทย์หรือเภสัชกรก่อนเลือกใช้ยา</li>
+          </ul>
+        </section>
+        <section>
+          <h2>7–10 คะแนน · ปวดรุนแรงถึงมากที่สุด</h2>
+          <p>ทนได้ยาก ขยับลำบาก หรือรบกวนชีวิตประจำวันมาก</p>
+          <ul>
+            <li>หยุดกิจกรรมที่ทำให้ปวดมากขึ้นและพบแพทย์เพื่อตรวจหาสาเหตุ</li>
+            <li>หลีกเลี่ยงการนวดกดจุดแรง ๆ หรือซื้อยาใช้เองเพื่อฝืนทำกิจกรรมต่อก่อนประเมินอาการ</li>
+          </ul>
+        </section>
+      </div>
+      <p>หากปวดร่วมกับอาการชาหรืออ่อนแรงใหม่ หรือปวดหลังอุบัติเหตุ ควรรีบพบแพทย์แม้คะแนนความปวดจะต่ำ</p>
+      <div className="office-guide-sources">
+        <span>แหล่งอ้างอิง</span>
+        <a href="https://www.osha.gov/etools/computer-workstations/">OSHA เรื่องการจัดโต๊ะทำงาน</a>
+        <a href="https://www.hse.gov.uk/msd/dse/work-routine.htm">HSE เรื่องการพักจากหน้าจอ</a>
+        <a href="https://www.nhs.uk/symptoms/neck-pain-and-stiff-neck/">NHS เรื่องปวดคอ</a>
+        <a href="https://www.healthdirect.gov.au/symptoms/aches-and-pains/neck-pain">Healthdirect เรื่องการดูแลอาการปวดคอ</a>
+      </div>
+    </article>
+  </OfficeGuidePanel>
 }

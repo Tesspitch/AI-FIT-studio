@@ -19,10 +19,10 @@ function responses(fields: Record<string, string | string[]>) {
 describe('first-login screening', () => {
   it('normalizes a response with several habits and pain areas', () => {
     expect(buildScreeningAnswers(responses({
-      occupation_category: 'office_worker', habits: ['long_sitting', 'neck_bending', 'long_sitting'], ...activityAnswers,
+      occupation_category: 'employee', habits: ['long_sitting', 'neck_bending', 'long_sitting'], ...activityAnswers,
       pain_areas: ['neck', 'lower_back'], pain_duration: 'one_to_three_months', pain_score: '7', daily_impact: 'moderate',
     }))).toEqual({
-      occupation: 'พนักงานออฟฟิศ', occupation_category: 'office_worker', habits: ['long_sitting', 'neck_bending'], ...activityAnswers,
+      occupation: 'พนักงานประจำ', occupation_category: 'employee', habits: ['long_sitting', 'neck_bending'], ...activityAnswers,
       pain_areas: ['neck', 'lower_back'], pain_duration: 'one_to_three_months', pain_score: 7, daily_impact: 'moderate',
     })
   })
@@ -32,6 +32,11 @@ describe('first-login screening', () => {
       occupation: 'นักเรียน/นักศึกษา', occupation_category: 'student', habits: [], pain_areas: [], pain_duration: null,
       pain_score: 0, daily_impact: 'none', ...activityAnswers,
     })
+  })
+
+  it('records government employment as a distinct occupation', () => {
+    expect(buildScreeningAnswers(responses({ occupation_category: 'government_worker', no_pain: 'yes', ...activityAnswers })))
+      .toMatchObject({ occupation: 'พนักงานรัฐ', occupation_category: 'government_worker' })
   })
 
   it('requires an explicit pain response and a valid duration, score, and impact when there is pain', () => {

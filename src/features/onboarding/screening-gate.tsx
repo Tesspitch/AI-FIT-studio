@@ -3,9 +3,10 @@ import { useEffect, useRef, useState, type CSSProperties, type FormEvent, type R
 import { Button } from '../../components/ui/button'
 import { supabase } from '../../lib/supabase'
 import { SignOutButton } from '../account/account'
+import { ScreeningResult } from './screening-result'
 import {
   activityQuestions, buildScreeningAnswers, dailyImpacts, getPainRating, habits, isMissingScreeningTable,
-  maxOccupationLength, occupations, painAreas, painDurations, painRatings,
+  maxOccupationLength, occupations, painAreas, painDurations, painRatings, type ScreeningAnswers,
 } from './screening'
 
 type Status = 'checking' | 'required' | 'completed' | 'unavailable' | 'error'
@@ -17,6 +18,7 @@ export function ScreeningGate({ userId, brand, children }: {
 }) {
   const [status, setStatus] = useState<Status>('checking')
   const [checkAttempt, setCheckAttempt] = useState(0)
+  const [answers, setAnswers] = useState<ScreeningAnswers | null>(null)
 
   useEffect(() => {
     const client = supabase
@@ -52,7 +54,9 @@ export function ScreeningGate({ userId, brand, children }: {
         </div>
       </div>
       {status === 'checking' && <p role="status">กำลังตรวจสอบสถานะแบบคัดกรอง</p>}
-      {status === 'required' && <ScreeningForm onComplete={() => setStatus('completed')} />}
+      {status === 'required' && (answers
+        ? <ScreeningResult answers={answers} onContinue={() => setStatus('completed')} />
+        : <ScreeningForm onComplete={setAnswers} />)}
       {(status === 'error' || status === 'unavailable') && <>
         <p className="notice notice-error" role="alert">{status === 'unavailable'
           ? 'ระบบคัดกรองยังไม่พร้อม คุณสามารถเข้าใช้งานก่อนได้'
@@ -69,7 +73,7 @@ export function ScreeningGate({ userId, brand, children }: {
   </div>
 }
 
-function ScreeningForm({ onComplete }: { onComplete: () => void }) {
+function ScreeningForm({ onComplete }: { onComplete: (answers: ScreeningAnswers) => void }) {
   const [occupation, setOccupation] = useState('')
   const [noPain, setNoPain] = useState(false)
   const [selectedAreas, setSelectedAreas] = useState<string[]>([])
@@ -102,7 +106,7 @@ function ScreeningForm({ onComplete }: { onComplete: () => void }) {
       const { error } = await client.from('first_login_screenings')
         .upsert(answers, { onConflict: 'user_id', ignoreDuplicates: true })
       if (error) throw error
-      onComplete()
+      onComplete(answers)
     } catch {
       setError('บันทึกคำตอบไม่สำเร็จ คำตอบยังอยู่ในหน้านี้ กรุณาลองอีกครั้ง')
     } finally {

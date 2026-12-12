@@ -17,6 +17,7 @@ export type Report = {
     completed_at: string
   }) | null
   post_workout_pain?: { score: number; completed_at: string } | null
+  set_pain_assessments?: { session_id: string; set_number: number; score: number; completed_at: string }[]
   workouts: { id: string; started_at: string; duration_seconds: number | null; score: number | null;
     exercises: { name: string; score: number | null }[] }[]
 }

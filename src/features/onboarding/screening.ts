@@ -33,13 +33,16 @@ export const dailyImpacts = [
 ] as const
 
 export const occupations = [
-  ['office_worker', 'พนักงานออฟฟิศ'],
+  ['employee', 'พนักงานประจำ'],
+  ['government_worker', 'พนักงานรัฐ'],
   ['student', 'นักเรียน/นักศึกษา'],
   ['service', 'งานบริการ'],
   ['driver', 'งานขับรถ'],
   ['field_worker', 'งานภาคสนาม/แรงงาน'],
-  ['other', 'อื่น ๆ (ระบุ)'],
+  ['other', 'อื่น ๆ'],
 ] as const
+
+export const reportOccupations = [...occupations, ['office_worker', 'พนักงานออฟฟิศ']] as const
 
 export const activityQuestions = {
   exercise_frequency: {

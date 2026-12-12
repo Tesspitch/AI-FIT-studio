@@ -51,13 +51,16 @@ export type ManeevejSession = {
   roundIndex: number
   rounds: RecordedRound[]
   restUntil: number | null
+  assessedSets?: number
 }
 type Action =
   | { type: 'start'; roundIndex: number }
   | { type: 'rest-ended'; roundIndex: number; now: number }
+  | { type: 'skip-rest'; roundIndex: number }
   | { type: 'finish'; roundIndex: number; finishedAt: number; result: RoundResult }
   | { type: 'restore'; session: ManeevejSession }
   | { type: 'delay-rest'; roundIndex: number; pausedMs: number }
+  | { type: 'pain-assessed'; roundIndex: number; now: number }
   | { type: 'restart' }
 
 export const initialSession: ManeevejSession = { phase: 'ready', roundIndex: 0, rounds: [], restUntil: null }
@@ -71,10 +74,21 @@ export function getRoundSeconds(clipSeconds: number | null) {
   return clipSeconds !== null && Number.isFinite(clipSeconds) && clipSeconds > 0 ? clipSeconds + 2 : 25
 }
 
+export function pendingPainSet(state: ManeevejSession) {
+  const sets = state.rounds.length / maneevejExercises.length
+  const atSetBoundary = (state.phase === 'rest' && sets === 1) || (state.phase === 'done' && sets === setsPerRoutine)
+  return atSetBoundary && sets > (state.assessedSets ?? 0) ? sets : null
+}
+
 export function routineReducer(state: ManeevejSession, action: Action): ManeevejSession {
   if (action.type === 'restart') return initialSession
   if (action.type === 'restore') return action.session
   if (action.roundIndex !== state.roundIndex) return state
+  if (action.type === 'pain-assessed') {
+    const set = pendingPainSet(state)
+    if (set === null) return state
+    return { ...state, assessedSets: set, restUntil: state.phase === 'rest' ? action.now + routineRestSeconds * 1000 : null }
+  }
   if (action.type === 'delay-rest') {
     return state.phase === 'rest' && state.restUntil !== null
       ? { ...state, restUntil: state.restUntil + action.pausedMs } : state
@@ -82,8 +96,9 @@ export function routineReducer(state: ManeevejSession, action: Action): Maneevej
   if (action.type === 'start') {
     return state.phase === 'ready' ? { ...state, phase: 'active', restUntil: null } : state
   }
-  if (action.type === 'rest-ended') {
-    return state.phase === 'rest' && state.restUntil !== null && action.now >= state.restUntil
+  if (action.type === 'rest-ended' || action.type === 'skip-rest') {
+    return state.phase === 'rest' && pendingPainSet(state) === null && state.restUntil !== null &&
+      (action.type === 'skip-rest' || action.now >= state.restUntil)
       ? { ...state, phase: 'active', restUntil: null }
       : state
   }

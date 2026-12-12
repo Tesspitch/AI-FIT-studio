@@ -23,15 +23,15 @@ import { getRoutineStep, setsPerRoutine } from './features/pose/maneevej-session
 import { WorkoutOverview } from './features/workout/workout-overview'
 import { DashboardMascot } from './features/workout/dashboard-mascot'
 import { WebsiteSatisfaction, websiteSatisfactionLabel } from './features/workout/workout-satisfaction'
-import { useWorkoutPainAssessment } from './features/workout/workout-pain-assessment'
-import { OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
+import { OfficePainScoreGuide, OfficeSyndromeGuide } from './features/workout/office-syndrome-guide'
+import { OfficePreventionDialog } from './features/workout/office-prevention-dialog'
 import { OfficeGarden, OfficeGardenShortcut, useGardenCheckIn, type Garden } from './features/garden/office-garden'
 import { referenceVideoUrl, supabase } from './lib/supabase'
 import momoMascot from './assets/momo-mascot.png'
 import momoIcon from './assets/momo-fitt-icon.png'
 
 const pages = [
-  { path: '/', label: 'ภาพรวม', icon: House },
+  { path: '/', label: 'หน้าหลัก', icon: House },
   { path: '/history', label: 'ประวัติ', icon: CalendarDays },
   { path: '/studio', label: 'ห้องฝึก', icon: Dumbbell },
   { path: '/garden', label: 'สวน', icon: Sprout },
@@ -43,6 +43,8 @@ const prepSteps = [
   { label: 'ตั้งกล้องให้เห็นเต็มตัว', detail: 'วางกล้องให้มั่นคงในที่มีแสงพอ', icon: Camera, color: 'mint' },
   { label: 'เตรียมน้ำดื่มไว้ใกล้ตัว', detail: 'พักและดื่มน้ำได้ตามต้องการ', icon: Droplets, color: 'pink' },
 ]
+
+const preventionSeenKey = 'momo-fitt.home-office-prevention-seen'
 
 export function App() {
   const { pathname, search, hash } = useLocation()
@@ -169,11 +171,27 @@ function Workspace({ pathname, user, profileState }: {
   const catalog = useExercises()
   const tips = useQuickTips(user.id, pathname)
   const gardenCheckIn = useGardenCheckIn()
-  const painAssessment = useWorkoutPainAssessment()
+  const [preventionSeen, setPreventionSeen] = useState(() => {
+    try {
+      return localStorage.getItem(preventionSeenKey) === '1'
+    } catch {
+      return false
+    }
+  })
+  const showPrevention = pathname === '/' && gardenCheckIn.checkedIn && !preventionSeen
   const [params, setParams] = useSearchParams()
   const shareId = ['/history', '/studio'].includes(pathname.replace(/\/$/, '')) ? params.get('share') : null
   const displayName = profileState.profile?.display_name?.trim()
   const toggleLabel = sidebarCollapsed ? 'ขยายแถบด้านข้าง' : 'ย่อแถบด้านข้าง'
+
+  function dismissPrevention() {
+    setPreventionSeen(true)
+    try {
+      localStorage.setItem(preventionSeenKey, '1')
+    } catch {
+      // Keep the poster dismissed for the current workspace.
+    }
+  }
 
   function toggleSidebar() {
     const collapsed = !sidebarCollapsed
@@ -213,7 +231,7 @@ function Workspace({ pathname, user, profileState }: {
         ? 'main-content route-enter studio-content' : 'main-content route-enter'}>
         {(gardenCheckIn.checkedIn || pathname === '/') && <Routes>
           <Route path="/" element={<Dashboard catalog={catalog} userId={user.id} onShowTips={tips.open} />} />
-          <Route path="/studio" element={<Studio catalog={catalog} userId={user.id} onRoutineSaved={painAssessment.onRoutineSaved} />} />
+          <Route path="/studio" element={<Studio catalog={catalog} userId={user.id} />} />
           <Route path="/feedback" element={<WebsiteSatisfaction />} />
           <Route path="/exercise/:id" element={<ExercisePage catalog={catalog} />} />
           <Route path="/history" element={<History user={user} />} />
@@ -228,14 +246,14 @@ function Workspace({ pathname, user, profileState }: {
         <OfficeGardenShortcut garden={gardenCheckIn.garden} message={gardenCheckIn.message} />}
     </div>
     {gardenCheckIn.dialog}
-    {gardenCheckIn.checkedIn && painAssessment.dialog}
-    {gardenCheckIn.checkedIn && !painAssessment.blocking && !painAssessment.checking && shareId &&
+    {showPrevention && <OfficePreventionDialog onClose={dismissPrevention} />}
+    {gardenCheckIn.checkedIn && shareId &&
       <ShareWorkoutComposer key={shareId} sessionId={shareId} onClose={() => {
         const next = new URLSearchParams(params)
         next.delete('share')
         setParams(next, { replace: true })
       }} />}
-    {tips.visible && gardenCheckIn.checkedIn && !painAssessment.blocking && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
+    {tips.visible && gardenCheckIn.checkedIn && !showPrevention && <QuickTips hidePermanently={tips.hidePermanently} onDismiss={tips.dismiss} />}
   </div>
 }
 
@@ -265,6 +283,7 @@ function Dashboard({ catalog, userId, onShowTips }: {
     <ResumeRoutineShortcuts userId={userId} />
     <WorkoutOverview userId={userId} />
     <OfficeSyndromeGuide />
+    <OfficePainScoreGuide />
     <div className="dashboard-grid">
       <section className="panel prep-panel">
         <h2>เตรียมตัวก่อนฝึก</h2>
@@ -277,10 +296,12 @@ function Dashboard({ catalog, userId, onShowTips }: {
       </section>
       <section className="panel catalog-panel">
         <h2>รายการท่า</h2>
-        <ul className="exercise-list">
-          {Object.values(maneevejVariants).map(({ speed, name, url }) => <li key={speed}>
+        <ul className="exercise-list studio-choice-list">
+          {Object.values(maneevejVariants).map(({ speed, name, description, url }) => <li key={speed}>
             <Link to={url}>
-              <Layers size={17} aria-hidden="true" />{name}<ChevronRight size={16} aria-hidden="true" />
+              <Layers size={17} aria-hidden="true" />
+              <span><strong>{name}</strong><small>{description}</small></span>
+              <ChevronRight size={16} aria-hidden="true" />
             </Link>
           </li>)}
           {catalog.exercises.map((exercise) => <li key={exercise.id}>

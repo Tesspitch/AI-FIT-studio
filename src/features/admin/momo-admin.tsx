@@ -194,10 +194,16 @@ function AdminUserReport({ user, onBack }: { user: AdminUser; onBack: () => void
             </div>)}</dl></> : <p>ยังไม่มีคำตอบ</p>}
         </section>
         <section className="panel admin-panel"><h3>ความปวดหลังทำกายบริหาร</h3>
-          {report.post_workout_pain ? <>
-            <p>ส่งเมื่อ {dateFormat.format(new Date(report.post_workout_pain.completed_at))}</p>
-            <p>{report.post_workout_pain.score} / 10 · {getPainRating(report.post_workout_pain.score).meaning}</p>
-          </> : <p>ยังไม่มีข้อมูล</p>}
+          {(report.set_pain_assessments?.length || report.post_workout_pain) ? <dl className="admin-survey">
+            {report.set_pain_assessments?.map((answer) => <div key={`${answer.session_id}:${answer.set_number}`}>
+              <dt>เซ็ตที่ {answer.set_number} · {dateFormat.format(new Date(answer.completed_at))}</dt>
+              <dd>{answer.score} / 10 · {getPainRating(answer.score).meaning}</dd>
+            </div>)}
+            {report.post_workout_pain && <div>
+              <dt>คำตอบเดิม · {dateFormat.format(new Date(report.post_workout_pain.completed_at))}</dt>
+              <dd>{report.post_workout_pain.score} / 10 · {getPainRating(report.post_workout_pain.score).meaning}</dd>
+            </div>}
+          </dl> : <p>ยังไม่มีข้อมูล</p>}
         </section>
       </>}
   </div>
